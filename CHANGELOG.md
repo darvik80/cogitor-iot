@@ -2,6 +2,17 @@
 
 All notable changes to Cogitor IoT Platform are documented in this file.
 
+## [1.12.2] - 2026-12-24
+
+### Added
+- **Resend notification channels**: monitoring channels accept `kind: "resend"` next to `email` and `telegram`. The channel stores one recipient address, a `sender` address verified in the Resend account, and the API key in the existing AES-GCM `secret_ciphertext` — so a host without an SMTP relay still delivers alert mail. Delivery posts to `https://api.resend.com/emails` with the mandatory `User-Agent`, refuses redirects (the bearer key never reaches another host) and reuses one `Idempotency-Key` per outbox row, so a retry after an ambiguous timeout cannot send the same alert twice. Quota, suspension and an unverified sender are recorded as permanent failures with fixed, non-reflective copy; response bodies and transport errors are never persisted. Migration `012_resend_channel.sql` rebuilds `monitoring_channels` on SQLite and alters it on PostgreSQL; existing channels and stored Telegram tokens are unaffected. Dashboard, docs (EN/RU) and API reference cover the new kind.
+- **Resend account mail**: `EMAIL_MODE=resend` sends verification and invitation mail through the same API, so a host with no outbound SMTP relay still delivers links — `RESEND_API_KEY` plus a verified `RESEND_FROM` replace `SMTP_*`. The Resend client moved into `internal/mail` and is shared with monitoring channels, keeping one fixed endpoint, refused redirects, mandatory `User-Agent` and non-reflective failure copy; account mail sends **no** `Idempotency-Key`, so a repeated invitation always delivers a fresh link. A mode without both values degrades to `log`, and the startup line `email_mode=` reports the effective transport. The setup wizard has no Resend step but preserves an existing one when it rewrites `config.yml`. Alert `email` channels still need `EMAIL_MODE=smtp`; per-channel `resend` and `telegram` credentials are unaffected.
+
+### Upgrade notes
+- Migration `012_resend_channel.sql` runs on startup and rebuilds `monitoring_channels` on SQLite. The channel itself needs no environment variables; `kind: "email"` still uses the SMTP relay.
+- 1.12.1 was never tagged, so this release carries the 1.12.1 hotfix set as well — its upgrade notes apply to the install from 1.12.0.
+- Account mail over Resend needs `EMAIL_MODE=resend` with both `RESEND_API_KEY` and `RESEND_FROM`, a verified sending domain, and a restart. Alert channels of kind `email` then fail delivery — create a `resend` channel per account instead.
+
 ## [1.12.1] - 2026-12-12
 
 Hotfix release for the platform stall observed on the 512 MB production droplet: one SQLite connection shared by REST reads, telemetry ingest, audit writes and the alert evaluator turned every dashboard refresh into queue time.

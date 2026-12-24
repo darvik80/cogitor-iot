@@ -223,6 +223,20 @@ test('channel payload preserves a saved secret by omission and never includes re
   assert.match(validateChannel({ ...input, kind: 'email', destination: 'bad' }), /email$/);
   assert.equal(validateChannel({ ...input, kind: 'email', destination: 'ops@example.test' }), '');
 });
+test('Resend channel needs a verified sender and an API key, both write-only', () => {
+  const input = { name: ' Resend ', kind: 'resend', destination: ' ops@example.test ', sender: ' Cogitor IoT <alerts@example.test> ', enabled: true, secret: '   ' };
+  assert.deepEqual(channelPayload(input), { name: 'Resend', kind: 'resend', destination: 'ops@example.test', sender: 'Cogitor IoT <alerts@example.test>', enabled: true });
+  assert.equal(validateChannel(input, true), '');
+  assert.equal(validateChannel({ ...input, sender: 'alerts@example.test' }, true), '');
+  assert.match(validateChannel({ ...input, sender: '' }, true), /sender$/);
+  assert.match(validateChannel({ ...input, sender: 'alerts at example.test' }, true), /sender$/);
+  assert.match(validateChannel({ ...input, sender: 'a@example.test, b@example.test' }, true), /sender$/);
+  assert.match(validateChannel({ ...input, destination: 'nope' }, true), /email$/);
+  assert.match(validateChannel(input, false), /secret$/);
+  assert.equal(channelPayload({ ...input, secret: ' re_secret ' }).secret, 're_secret');
+  assert.equal('sender' in channelPayload({ ...input, kind: 'telegram', destination: '-123', secret: 'token' }), false);
+  assert.equal('secret' in channelPayload({ ...input, kind: 'email', secret: 're_secret' }), false);
+});
 test('account guard blocks requests before dispatch after switch, logout or abort', async () => {
   let calls = 0;
   const request = async () => { calls++; return 'data'; };
@@ -316,6 +330,6 @@ test('documentation localizes every section and prose and keeps section icons', 
     ts.forEachChild(node, visit);
   };
   visit(doc);
-  assert.deepEqual(sections, ['getting-started', 'mqtt-connection', 'coap-connection', 'topic-reference', 'products-devices', 'monitoring', 'device-groups', 'events-logs', 'rpc', 'ota', 'automation', 'users-roles', 'api-tokens']);
+  assert.deepEqual(sections, ['getting-started', 'mqtt-connection', 'coap-connection', 'topic-reference', 'products-devices', 'monitoring', 'device-groups', 'events-logs', 'rpc', 'applets', 'ota', 'automation', 'users-roles', 'api-tokens']);
   assert.deepEqual(untranslated, [], 'Use translations for explanatory JSX text; keep protocol literals in code/mono markup');
 });

@@ -102,8 +102,10 @@ type NotificationChannel struct {
 	Name        string `json:"name"`
 	Kind        string `json:"kind"`
 	Destination string `json:"destination"`
-	Enabled     bool   `json:"enabled"`
-	HasSecret   bool   `json:"has_secret"`
+	// Sender is the verified "from" address, used by the Resend kind only.
+	Sender    string `json:"sender"`
+	Enabled   bool   `json:"enabled"`
+	HasSecret bool   `json:"has_secret"`
 }
 
 type NotificationChannelInput struct {

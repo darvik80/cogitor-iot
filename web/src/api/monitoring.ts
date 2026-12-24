@@ -14,7 +14,7 @@ export const MAX_SOURCES = 8;
 export const MAX_WIDGETS = 24;
 export const MAX_FILTER_DEVICES = 32;
 export const RULE_KINDS = ['threshold', 'no_data', 'offline'] as const;
-export const CHANNEL_KINDS = ['email', 'telegram'] as const;
+export const CHANNEL_KINDS = ['email', 'telegram', 'resend'] as const;
 export interface Scope {
   type: 'device' | 'group' | 'product' | 'tag';
   device_id?: number;
@@ -53,9 +53,9 @@ export interface AlertRule {
 export type RuleInput = Omit<AlertRule, 'id' | 'account_id' | 'state' | 'since'>;
 export interface Channel {
   id: number; account_id: number; name: string; kind: typeof CHANNEL_KINDS[number];
-  destination: string; enabled: boolean; has_secret: boolean;
+  destination: string; sender: string; enabled: boolean; has_secret: boolean;
 }
-export interface ChannelInput { name: string; kind: Channel['kind']; destination: string; enabled: boolean; secret?: string }
+export interface ChannelInput { name: string; kind: Channel['kind']; destination: string; sender?: string; enabled: boolean; secret?: string }
 export interface AlertEvent { id: number; rule_id: number; name: string; state: string; message: string; created_at: number }
 export interface Delivery { id: number; event_id: number; channel_id: number; status: string; attempts: number; last_error: string; next_attempt: number }
 
@@ -287,16 +287,21 @@ export function validateRule(rule: RuleInput, kind?: Metric['kind']) {
   if ([rule.for_seconds, rule.cooldown_seconds, rule.missing_seconds].some(n => !Number.isSafeInteger(n) || n < 0 || n > 604800) || rule.missing_seconds < 1 || rule.cooldown_seconds < 60) return 'monitoring.validation.duration';
   return '';
 }
+const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Resend accepts a display name in the from field: "Cogitor IoT <alerts@example.com>".
+const NAMED_ADDRESS = /^[^<>@]+<\s*[^\s@]+@[^\s@]+\.[^\s@]+\s*>$/;
 export function validateChannel(channel: ChannelInput, hasSecret = false) {
   if (!channel.name.trim()) return 'monitoring.validation.title';
-  if (channel.kind === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(channel.destination.trim())) return 'monitoring.validation.email';
   if (channel.kind === 'telegram' && !/^-?\d+$/.test(channel.destination.trim())) return 'monitoring.validation.chat';
-  if (channel.kind === 'telegram' && !hasSecret && !channel.secret?.trim()) return 'monitoring.validation.secret';
+  if (channel.kind !== 'telegram' && !ADDRESS.test(channel.destination.trim())) return 'monitoring.validation.email';
+  if (channel.kind === 'resend' && !ADDRESS.test(channel.sender?.trim() || '') && !NAMED_ADDRESS.test(channel.sender?.trim() || '')) return 'monitoring.validation.sender';
+  if (channel.kind !== 'email' && !hasSecret && !channel.secret?.trim()) return 'monitoring.validation.secret';
   return '';
 }
 export function channelPayload(channel: ChannelInput): ChannelInput {
   return { name: channel.name.trim(), kind: channel.kind, destination: channel.destination.trim(), enabled: channel.enabled,
-    ...(channel.kind === 'telegram' && channel.secret?.trim() ? { secret: channel.secret.trim() } : {}) };
+    ...(channel.kind === 'resend' ? { sender: channel.sender?.trim() || '' } : {}),
+    ...(channel.kind !== 'email' && channel.secret?.trim() ? { secret: channel.secret.trim() } : {}) };
 }
 export function numeric(value: Point['value'] | undefined): value is number {
   return typeof value === 'number' && Number.isFinite(value);

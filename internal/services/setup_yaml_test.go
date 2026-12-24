@@ -74,3 +74,62 @@ func TestMarshalConfigYAMLInfersSMTPMode(t *testing.T) {
 		t.Fatalf("host without mode must write mode: smtp:\n%s", raw)
 	}
 }
+
+// The wizard's SMTP step must not move account mail off a Resend transport the
+// operator chose, and an empty step still means log.
+func TestEmailModeKeepsResend(t *testing.T) {
+	cases := []struct{ host, configured, want string }{
+		{"", "", "log"},
+		{"smtp.example", "", "smtp"},
+		{"smtp.example", "resend", "resend"},
+		{"", " resend ", "resend"},
+		{"smtp.example", "smtp", "smtp"},
+		{"", "log", "log"},
+	}
+	for _, c := range cases {
+		if got := emailMode(c.host, c.configured); got != c.want {
+			t.Errorf("host=%q configured=%q → %q want %q", c.host, c.configured, got, c.want)
+		}
+	}
+}
+
+// The wizard writes config.yml from scratch, so a Resend transport configured
+// before it ran must survive the rewrite and still be readable after a restart.
+func TestMarshalConfigYAMLPreservesResend(t *testing.T) {
+	for _, k := range []string{"EMAIL_MODE", "EMAIL_RESEND_API_KEY", "EMAIL_RESEND_FROM", "RESEND_API_KEY", "RESEND_FROM", "SMTP_HOST", "SMTP_PORT", "EMAIL_SMTP_HOST"} {
+		t.Setenv(k, "")
+		os.Unsetenv(k)
+	}
+	raw, err := marshalConfigYAML(config.Config{
+		Database: config.DatabaseConfig{Driver: "sqlite", DSN: "data/platform.db"},
+		Email: config.EmailConfig{
+			Mode:         "resend",
+			ResendAPIKey: "re_wizard_0123456789abcdef",
+			ResendFrom:   "Cogitor IoT <alerts@example.com>",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, want := range []string{"mode: resend", "resend_api_key: re_wizard_0123456789abcdef", `resend_from: Cogitor IoT <alerts@example.com>`} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "smtp_port:") {
+		t.Fatalf("an unused SMTP port must not be written:\n%s", text)
+	}
+
+	path := filepath.Join(t.TempDir(), "config.yml")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := config.LoadYAMLFile(path, true); !ok || err != nil {
+		t.Fatalf("load generated yaml: ok=%v err=%v", ok, err)
+	}
+	got := config.Load().Email
+	if got.EffectiveMode() != "resend" || got.ResendAPIKey != "re_wizard_0123456789abcdef" || got.ResendFrom != "Cogitor IoT <alerts@example.com>" {
+		t.Fatalf("round trip: %+v", got)
+	}
+}

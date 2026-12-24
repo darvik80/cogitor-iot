@@ -234,6 +234,7 @@ export function DocsPage() {
             <li>{t('docs.monitoring.email')}</li>
             <li>{t('docs.monitoring.tls')}</li>
             <li>{t('docs.monitoring.telegram')}</li>
+            <li>{t('docs.monitoring.resend')}</li>
             <li>{t('docs.monitoring.secret')}</li>
           </ul>
           <p className="alert alert-warning">{t('docs.monitoring.test')}</p>
@@ -452,6 +453,7 @@ export function DocsPage() {
             {t('docs.usersRoles.invitationsDescription')}{' '}
             <Link to="/settings/account?tab=invitations">{t('docs.usersRoles.openUsers')}</Link> → <strong>{t('docs.usersRoles.inviteUser')}</strong>.
           </p>
+          <p>{t('docs.usersRoles.invitationsMail')}</p>
           <h4>{t('docs.usersRoles.accountSwitching')}</h4>
           <p>{t('docs.usersRoles.accountSwitchingDescription')}</p>
         </>

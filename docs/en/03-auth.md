@@ -89,12 +89,15 @@ The `email` field accepts **login or email**.
 
 | Env | Default | Description |
 |-----|---------|-------------|
-| `EMAIL_MODE` | `log` | `log` — link in stdout; `smtp` — send email |
+| `EMAIL_MODE` | `log` | `log` — link in stdout; `smtp` — send email; `resend` — send email through the Resend API |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | — | Required for `smtp` mode |
+| `RESEND_API_KEY` / `RESEND_FROM` | — | Required for `resend` mode: the Resend API key and the verified from-address. `Cogitor IoT <alerts@example.com>` is accepted |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Verification links, Google callback, OTA URLs |
 | `REQUIRE_EMAIL_VERIFY` | `false` | Require verification for login |
 | `REGISTER_ENABLED` | `true` | Allow self-registration |
 | `REGISTER_DEFAULT_ROLE` | `admin` | Global `role` stored for self-registered users |
+
+`EMAIL_MODE=resend` posts the same messages to `https://api.resend.com/emails` instead of talking to an SMTP relay, so a host with no outbound port 25/465/587 still delivers verification and invitation links. Verify the sending domain in the Resend account first. If either `RESEND_API_KEY` or `RESEND_FROM` is missing, the mode degrades to `log` — the startup line `email_mode=log` says so. Restart the platform after changing these values. Monitoring is unaffected: alert delivery is chosen per channel, and an `email` channel still needs `EMAIL_MODE=smtp` — see [operations](11-operations.md#account-mail-verification-and-invitations).
 
 ---
 

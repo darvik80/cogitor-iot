@@ -2,12 +2,14 @@ package mail
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"fmt"
 	"log/slog"
 	"mime"
 	"mime/multipart"
 	"net"
+	"net/http"
 	"net/smtp"
 	"net/textproto"
 	"strings"
@@ -20,6 +22,8 @@ import (
 type Sender struct {
 	Cfg config.Config
 	Log *slog.Logger
+	// Transport is the test seam for Resend delivery; production leaves it nil.
+	Transport http.RoundTripper
 }
 
 func (s *Sender) Send(to, subject, body string) error {
@@ -47,12 +51,6 @@ func (s *Sender) SendInvitation(to, accountName, role, inviteURL string) error {
 }
 
 func (s *Sender) sendMIME(to, subject, text, html string) error {
-	fromAddr := s.Cfg.Email.SMTPFrom
-	if fromAddr == "" {
-		fromAddr = "noreply@cogitor.local"
-	}
-	from := formatFrom(fromAddr)
-
 	mode := s.Cfg.Email.EffectiveMode()
 	if mode == "log" {
 		if s.Log != nil {
@@ -60,6 +58,15 @@ func (s *Sender) sendMIME(to, subject, text, html string) error {
 		}
 		return nil
 	}
+	if mode == "resend" {
+		return s.sendResend(to, subject, text, html)
+	}
+
+	fromAddr := s.Cfg.Email.SMTPFrom
+	if fromAddr == "" {
+		fromAddr = "noreply@cogitor.local"
+	}
+	from := formatFrom(fromAddr)
 
 	msg, err := buildMessage(from, to, subject, text, html)
 	if err != nil {
@@ -88,6 +95,28 @@ func (s *Sender) sendMIME(to, subject, text, html string) error {
 	return nil
 }
 
+// sendResend delivers account mail through the Resend email API, so a host
+// without an outbound SMTP relay still sends verification and invitation links.
+// No idempotency key is sent: a repeated invitation must deliver a fresh link.
+func (s *Sender) sendResend(to, subject, text, html string) error {
+	err := SendResend(context.Background(), s.Transport, ResendRequest{
+		APIKey:  s.Cfg.Email.ResendAPIKey,
+		From:    s.Cfg.Email.ResendFrom,
+		To:      to,
+		Subject: subject,
+		Text:    text,
+		HTML:    html,
+	})
+	if err != nil {
+		s.logSendErr(to, subject, err)
+		return err
+	}
+	if s.Log != nil {
+		s.Log.Info("email sent", "to", to, "subject", subject, "provider", "resend")
+	}
+	return nil
+}
+
 func verificationBody(login, verifyURL string) string {
 	login = strings.TrimSpace(login)
 	hello := "Hello,"
@@ -112,6 +141,11 @@ func invitationBody(accountName, role, inviteURL string) string {
 
 func (s *Sender) logSendErr(to, subject string, err error) {
 	if s.Log == nil {
+		return
+	}
+	// The API key never appears here: only the address and the fixed reason do.
+	if s.Cfg.Email.EffectiveMode() == "resend" {
+		s.Log.Error("email send failed", "to", to, "subject", subject, "provider", "resend", "err", err)
 		return
 	}
 	s.Log.Error("email send failed", "to", to, "subject", subject, "host", s.Cfg.Email.SMTPHost, "port", s.Cfg.Email.SMTPPort, "err", err)

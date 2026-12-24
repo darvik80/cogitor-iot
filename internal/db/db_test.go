@@ -454,3 +454,101 @@ func TestMigrateThingsBoardRebuild(t *testing.T) {
 		t.Error("FK not enforced after migration (foreign_keys not restored)")
 	}
 }
+
+// TestMigrateResendChannelRebuild verifies 012_resend_channel on SQLite: an
+// upgrade from the pre-Resend table keeps existing email/telegram rows and their
+// secrets, accepts kind 'resend', defaults the new sender column to empty and
+// restores foreign keys after the rebuild.
+func TestMigrateResendChannelRebuild(t *testing.T) {
+	path := filepath.Join(testDir(t), "resend.db")
+	raw, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)", filepath.ToSlash(path)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	raw.SetMaxOpenConns(1)
+	if err := migrate(raw, DialectSQLite); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	// Rewind the channel table to the shape 006 created, as found on a database
+	// that has only run through 011.
+	for _, stmt := range []string{
+		`PRAGMA foreign_keys=OFF`,
+		`CREATE TABLE monitoring_channels_before (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+			name TEXT NOT NULL,
+			kind TEXT NOT NULL CHECK(kind IN ('email','telegram')),
+			destination TEXT NOT NULL,
+			enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+			secret_ciphertext TEXT NOT NULL DEFAULT '',
+			created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
+		`INSERT INTO monitoring_channels_before(id, account_id, name, kind, destination, enabled, secret_ciphertext, created_at, updated_at)
+			SELECT id, account_id, name, kind, destination, enabled, secret_ciphertext, created_at, updated_at FROM monitoring_channels`,
+		`DROP TABLE monitoring_channels`,
+		`ALTER TABLE monitoring_channels_before RENAME TO monitoring_channels`,
+		`DELETE FROM schema_migrations WHERE name='012_resend_channel.sql'`,
+		`PRAGMA foreign_keys=ON`,
+	} {
+		if _, err := raw.Exec(stmt); err != nil {
+			t.Fatalf("rewind to 011: %v", err)
+		}
+	}
+	now := NowMS()
+	if _, err := raw.Exec(`INSERT INTO accounts(id, slug, name, status, created_at, updated_at) VALUES(1,'acc','acc','active',?,?)`, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`INSERT INTO monitoring_channels(id, account_id, name, kind, destination, enabled, secret_ciphertext, created_at, updated_at)
+		VALUES(1,1,'Ops','email','oncall@example.com',1,'',?,?),(2,1,'Bots','telegram','-123',1,'v1:legacy',?,?)`, now, now, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`SELECT sender FROM monitoring_channels`); err == nil {
+		t.Fatal("rewind kept the sender column")
+	}
+
+	if err := migrate(raw, DialectSQLite); err != nil {
+		t.Fatalf("apply 012: %v", err)
+	}
+
+	var enabled int
+	for _, want := range []struct {
+		id                 int64
+		kind, dest, secret string
+	}{{1, "email", "oncall@example.com", ""}, {2, "telegram", "-123", "v1:legacy"}} {
+		var kind, dest, sender, secret string
+		if err := raw.QueryRow(`SELECT kind, destination, sender, secret_ciphertext, enabled FROM monitoring_channels WHERE id=?`, want.id).
+			Scan(&kind, &dest, &sender, &secret, &enabled); err != nil {
+			t.Fatalf("channel %d lost after rebuild: %v", want.id, err)
+		}
+		if kind != want.kind || dest != want.dest || secret != want.secret || sender != "" || enabled != 1 {
+			t.Errorf("channel %d mutated: kind=%q dest=%q sender=%q secret=%q enabled=%d", want.id, kind, dest, sender, secret, enabled)
+		}
+	}
+
+	if _, err := raw.Exec(`INSERT INTO monitoring_channels(account_id, name, kind, destination, sender, enabled, created_at, updated_at)
+		VALUES(1,'Mail','resend','ops@example.com','Cogitor <alerts@example.com>',1,?,?)`, now, now); err != nil {
+		t.Errorf("resend kind rejected: %v", err)
+	}
+	if _, err := raw.Exec(`INSERT INTO monitoring_channels(account_id, name, kind, destination, enabled, created_at, updated_at)
+		VALUES(1,'Bare sender','resend','ops@example.com',1,?,?)`, now, now); err != nil {
+		t.Errorf("resend without a sender rejected: %v", err)
+	}
+	var sender string
+	if err := raw.QueryRow(`SELECT sender FROM monitoring_channels WHERE name='Bare sender'`).Scan(&sender); err != nil || sender != "" {
+		t.Errorf("sender default = %q err=%v", sender, err)
+	}
+	if _, err := raw.Exec(`INSERT INTO monitoring_channels(account_id, name, kind, destination, enabled, created_at, updated_at)
+		VALUES(1,'Hook','webhook','https://example.com/hook',1,?,?)`, now, now); err == nil {
+		t.Error("unknown channel kind accepted")
+	}
+
+	var n int
+	if err := raw.QueryRow(`SELECT COUNT(1) FROM sqlite_master WHERE type='index' AND name='idx_monitoring_channels_account'`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("channel index missing after rebuild (n=%d err=%v)", n, err)
+	}
+	if _, err := raw.Exec(`INSERT INTO monitoring_channels(account_id, name, kind, destination, enabled, created_at, updated_at)
+		VALUES(99,'Ghost','email','a@example.com',1,?,?)`, now, now); err == nil {
+		t.Error("FK not enforced after migration (foreign_keys not restored)")
+	}
+}

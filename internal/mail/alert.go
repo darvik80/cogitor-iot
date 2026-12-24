@@ -32,15 +32,11 @@ func (s *Sender) SendAlert(ctx context.Context, to, name, state, message string)
 	if err != nil {
 		return errors.New("invalid alert mail sender")
 	}
-	html, err := renderHTML(emailContent{
-		Title: "Monitoring alert", Lead: name, Badge: state, Body: message,
-		FinePrint: "You received this notification from your Cogitor IoT monitoring rules.",
-	})
+	subject, text, html, err := AlertEmail(name, state, message)
 	if err != nil {
 		return err
 	}
-	msg, err := buildMessage(formatFrom(s.Cfg.Email.SMTPFrom), to, "[Cogitor IoT] "+state+": "+name,
-		name+"\nState: "+state+"\n\n"+message+"\n", html)
+	msg, err := buildMessage(formatFrom(s.Cfg.Email.SMTPFrom), to, subject, text, html)
 	if err != nil {
 		return err
 	}

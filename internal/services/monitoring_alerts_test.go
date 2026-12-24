@@ -19,6 +19,7 @@ import (
 
 	"cogitor-iot-platform/internal/config"
 	"cogitor-iot-platform/internal/db"
+	"cogitor-iot-platform/internal/mail"
 	"cogitor-iot-platform/internal/models"
 )
 
@@ -262,7 +263,7 @@ func TestMonitorAlertDisabledSuspendedAndExecutionIsolation(t *testing.T) {
 				alertExec(t, p, `UPDATE monitoring_rules SET channel_ids='[]' WHERE id=?`, r.ID)
 			}
 			calls := 0
-			worked, err := p.monitorDispatchOnce(context.Background(), now, func(context.Context, monitorStoredChannel, string, string, string) error { calls++; return nil })
+			worked, err := p.monitorDispatchOnce(context.Background(), now, func(context.Context, monitorStoredChannel, string, string, string, string) error { calls++; return nil })
 			if err != nil || !worked || calls != 0 {
 				t.Fatalf("dispatch worked=%v err=%v calls=%d", worked, err, calls)
 			}
@@ -541,10 +542,13 @@ func TestMonitorAlertDispatchSuccessAndCancellation(t *testing.T) {
 	alertSample(t, p, deviceID, now, 40)
 	alertEvaluate(t, p, now)
 	calls := 0
-	worked, err := p.monitorDispatchOnce(context.Background(), now, func(ctx context.Context, channel monitorStoredChannel, name, state, message string) error {
+	worked, err := p.monitorDispatchOnce(context.Background(), now, func(ctx context.Context, channel monitorStoredChannel, name, state, message, idempotency string) error {
 		calls++
 		if channel.ID != c.ID || state != "firing" || !strings.Contains(message, "temperature") {
 			t.Fatal("wrong notification")
+		}
+		if !strings.HasPrefix(idempotency, "cogitor-monitoring-") {
+			t.Fatalf("idempotency key = %q", idempotency)
 		}
 		if _, ok := ctx.Deadline(); !ok {
 			t.Fatal("send lacks deadline")
@@ -673,7 +677,7 @@ func TestMonitorAlertRunningLoopAndInFlightCancellation(t *testing.T) {
 	entered := make(chan struct{})
 	completed := make(chan error, 1)
 	go func() {
-		_, err := p.monitorDispatchOnce(ctx, now, func(ctx context.Context, _ monitorStoredChannel, _, _, _ string) error {
+		_, err := p.monitorDispatchOnce(ctx, now, func(ctx context.Context, _ monitorStoredChannel, _, _, _, _ string) error {
 			close(entered)
 			<-ctx.Done()
 			return ctx.Err()
@@ -792,10 +796,10 @@ func TestMonitorTelegramLocalHTTPTransport(t *testing.T) {
 		t.Fatal("HTTP ignored cancel")
 	}
 	date := time.Now().UTC().Truncate(time.Second)
-	if got := monitorRetryAfter(date.Add(time.Minute).Format(http.TimeFormat), date); got != time.Minute {
+	if got := mail.RetryAfter(date.Add(time.Minute).Format(http.TimeFormat), date); got != time.Minute {
 		t.Fatal(got)
 	}
-	if got := monitorRetryAfter("9223372036854775807", date); got != 24*time.Hour {
+	if got := mail.RetryAfter("9223372036854775807", date); got != 24*time.Hour {
 		t.Fatal("retry delay overflow")
 	}
 }

@@ -7,20 +7,40 @@ import (
 
 func TestEmailEffectiveMode(t *testing.T) {
 	cases := []struct {
-		mode, host, want string
+		mode, host, key, from, want string
 	}{
-		{"", "", "log"},
-		{"", "smtp.example", "smtp"},
-		{"smtp", "smtp.example", "smtp"},
-		{"smtp", "", "log"},
-		{"log", "smtp.example", "log"},
-		{"LOG", "smtp.example", "log"},
+		{"", "", "", "", "log"},
+		{"", "smtp.example", "", "", "smtp"},
+		{"smtp", "smtp.example", "", "", "smtp"},
+		{"smtp", "", "", "", "log"},
+		{"log", "smtp.example", "", "", "log"},
+		{"LOG", "smtp.example", "", "", "log"},
+		{"resend", "", "re_key_0123456789abcdef", "alerts@example", "resend"},
+		{"RESEND", "smtp.example", "re_key_0123456789abcdef", "alerts@example", "resend"},
+		{"resend", "smtp.example", "", "", "log"},
+		{"resend", "", "re_key_0123456789abcdef", "", "log"},
+		{"resend", "", "", "alerts@example", "log"},
+		{"resend", "", " ", "  ", "log"},
+		{"log", "", "re_key_0123456789abcdef", "alerts@example", "log"},
 	}
 	for _, c := range cases {
-		got := EmailConfig{Mode: c.mode, SMTPHost: c.host}.EffectiveMode()
+		got := EmailConfig{Mode: c.mode, SMTPHost: c.host, ResendAPIKey: c.key, ResendFrom: c.from}.EffectiveMode()
 		if got != c.want {
-			t.Errorf("mode=%q host=%q → %q want %q", c.mode, c.host, got, c.want)
+			t.Errorf("mode=%q host=%q key=%q from=%q → %q want %q", c.mode, c.host, c.key, c.from, got, c.want)
 		}
+	}
+}
+
+func TestEmailResendEnvKeys(t *testing.T) {
+	t.Setenv("EMAIL_MODE", "resend")
+	t.Setenv("RESEND_API_KEY", "re_nested_0123456789abcdef")
+	t.Setenv("RESEND_FROM", "Cogitor IoT <alerts@example.com>")
+	c := Load()
+	if c.Email.EffectiveMode() != "resend" {
+		t.Fatalf("effective=%q mode=%q", c.Email.EffectiveMode(), c.Email.Mode)
+	}
+	if c.Email.ResendAPIKey == "" || c.Email.ResendFrom == "" {
+		t.Fatalf("resend settings dropped: %+v", c.Email)
 	}
 }
 

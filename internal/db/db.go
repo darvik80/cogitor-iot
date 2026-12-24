@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"embed"
 	"fmt"
@@ -415,14 +416,25 @@ func openPostgres(dsn string, maxOpen int) (*sql.DB, error) {
 
 // ── Migration engine (uses raw *sql.DB, handles its own placeholders) ───────
 
-// migrate runs all pending migrations for the given dialect.
+// migrate runs all pending migrations for the given dialect on one connection.
 func migrate(db *sql.DB, dialect Dialect) error {
+	// One connection for the whole run: a rebuild migration sets
+	// PRAGMA foreign_keys=OFF on the connection, and the pool would otherwise be
+	// free to execute the transaction on a different one where the pragma never
+	// applied. Migrations are startup work, so holding a connection costs nothing.
+	ctx := context.Background()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
 	// Create migrations tracking table
 	createMigrationsTable := `CREATE TABLE IF NOT EXISTS schema_migrations (
 		name TEXT PRIMARY KEY,
 		applied_at BIGINT NOT NULL
 	)`
-	if _, err := db.Exec(createMigrationsTable); err != nil {
+	if _, err := conn.ExecContext(ctx, createMigrationsTable); err != nil {
 		return err
 	}
 
@@ -444,7 +456,7 @@ func migrate(db *sql.DB, dialect Dialect) error {
 		if dialect == DialectPostgres {
 			checkQuery = `SELECT COUNT(1) FROM schema_migrations WHERE name=$1`
 		}
-		if err := db.QueryRow(checkQuery, name).Scan(&exists); err != nil {
+		if err := conn.QueryRowContext(ctx, checkQuery, name).Scan(&exists); err != nil {
 			return err
 		}
 		if exists > 0 {
@@ -459,27 +471,28 @@ func migrate(db *sql.DB, dialect Dialect) error {
 		// SQLite cannot ALTER a CHECK constraint; migrations that rebuild parent
 		// tables declare "PRAGMA foreign_keys=OFF" in the file. A PRAGMA executed
 		// inside a transaction is a silent no-op, so the engine applies it on the
-		// connection outside the tx and restores it afterwards.
+		// migration connection outside the tx and restores it afterwards.
 		needsFKOff := strings.Contains(raw, "PRAGMA foreign_keys=OFF")
-		if err := runMigration(db, dialect, name, adaptSQL(raw, dialect), needsFKOff); err != nil {
+		if err := runMigration(conn, dialect, name, adaptSQL(raw, dialect), needsFKOff); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func runMigration(db *sql.DB, dialect Dialect, name, sql string, needsFKOff bool) error {
+func runMigration(conn *sql.Conn, dialect Dialect, name, sql string, needsFKOff bool) error {
+	ctx := context.Background()
 	if needsFKOff && dialect == DialectSQLite {
-		if _, err := db.Exec(`PRAGMA foreign_keys=OFF`); err != nil {
+		if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys=OFF`); err != nil {
 			return fmt.Errorf("migration %s: disable foreign keys: %w", name, err)
 		}
 	}
 	err := func() error {
-		tx, err := db.Begin()
+		tx, err := conn.BeginTx(ctx, nil)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(sql); err != nil {
+		if _, err := tx.ExecContext(ctx, sql); err != nil {
 			_ = tx.Rollback()
 			return fmt.Errorf("migration %s: %w", name, err)
 		}
@@ -488,14 +501,14 @@ func runMigration(db *sql.DB, dialect Dialect, name, sql string, needsFKOff bool
 		if dialect == DialectPostgres {
 			insertQuery = `INSERT INTO schema_migrations(name, applied_at) VALUES($1,$2)`
 		}
-		if _, err := tx.Exec(insertQuery, name, time.Now().UnixMilli()); err != nil {
+		if _, err := tx.ExecContext(ctx, insertQuery, name, time.Now().UnixMilli()); err != nil {
 			_ = tx.Rollback()
 			return err
 		}
 		return tx.Commit()
 	}()
 	if needsFKOff && dialect == DialectSQLite {
-		if _, ferr := db.Exec(`PRAGMA foreign_keys=ON`); ferr != nil && err == nil {
+		if _, ferr := conn.ExecContext(ctx, `PRAGMA foreign_keys=ON`); ferr != nil && err == nil {
 			return fmt.Errorf("migration %s: re-enable foreign keys: %w", name, ferr)
 		}
 	}

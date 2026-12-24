@@ -44,6 +44,11 @@ var (
 	monitorChatPattern  = regexp.MustCompile(`^(-?[0-9]{1,20}|@[A-Za-z][A-Za-z0-9_]{4,63})$`)
 )
 
+// monitorSecretDomain derives the channel-secret key. The label names Telegram
+// because that was the first kind to store a secret; changing it would make
+// every already-stored bot token undecryptable.
+const monitorSecretDomain = "cogitor/monitoring/telegram/aes-gcm/v1"
+
 type monitorStoredRule struct {
 	models.AlertRule
 	createdAt, lastNotified, lastEvaluated, revision int64
@@ -56,7 +61,7 @@ type monitorStoredChannel struct {
 
 const monitorRuleColumns = `id, account_id, name, device_id, metric, kind, operator, threshold, recovery,
 	for_seconds, missing_seconds, cooldown_seconds, enabled, channel_ids, state, since, created_at, last_notified, last_evaluated, revision, scope_json`
-const monitorChannelColumns = `id, account_id, name, kind, destination, enabled, secret_ciphertext`
+const monitorChannelColumns = `id, account_id, name, kind, destination, sender, enabled, secret_ciphertext`
 
 func scanMonitorRule(row interface{ Scan(...any) error }) (monitorStoredRule, error) {
 	var r monitorStoredRule
@@ -85,7 +90,7 @@ func scanMonitorRule(row interface{ Scan(...any) error }) (monitorStoredRule, er
 func scanMonitorChannel(row interface{ Scan(...any) error }) (monitorStoredChannel, error) {
 	var c monitorStoredChannel
 	var enabled int
-	err := row.Scan(&c.ID, &c.AccountID, &c.Name, &c.Kind, &c.Destination, &enabled, &c.ciphertext)
+	err := row.Scan(&c.ID, &c.AccountID, &c.Name, &c.Kind, &c.Destination, &c.Sender, &enabled, &c.ciphertext)
 	c.Enabled, c.HasSecret = enabled == 1, c.ciphertext != ""
 	return c, err
 }
@@ -377,7 +382,7 @@ func (p *Platform) monitorCipher() (cipher.AEAD, error) {
 		return nil, monitorAlertInvalid("notification encryption key is not configured")
 	}
 	mac := hmac.New(sha256.New, []byte(p.Cfg.Auth.JWTSecret))
-	_, _ = mac.Write([]byte("cogitor/monitoring/telegram/aes-gcm/v1"))
+	_, _ = mac.Write([]byte(monitorSecretDomain))
 	block, err := aes.NewCipher(mac.Sum(nil))
 	if err != nil {
 		return nil, errors.New("notification encryption unavailable")
@@ -414,9 +419,11 @@ func (p *Platform) decryptMonitorSecret(c monitorStoredChannel) (string, error) 
 	}
 	aad := []byte(fmt.Sprintf("monitoring-channel/v1/%d/%d", c.AccountID, c.ID))
 	plain, err := aead.Open(nil, sealed[:aead.NonceSize()], sealed[aead.NonceSize():], aad)
-	if err != nil || !monitorTokenPattern.Match(plain) {
+	if err != nil {
 		return "", bad
 	}
+	// No shape check here: each kind validates its own secret at send time, so a
+	// Telegram-shaped rule cannot reject a Resend API key.
 	return string(plain), nil
 }
 
@@ -438,8 +445,31 @@ func (p *Platform) SaveMonitorChannel(accountID, id int64, in models.Notificatio
 		if _, err := p.monitorCipher(); err != nil {
 			return nil, err
 		}
+	case "resend":
+		// The recipient is a bare address; the sender must be a verified Resend
+		// address and may carry a friendly name ("Cogitor <alerts@example.com>"),
+		// so it is parsed instead of pattern-matched.
+		to, err := netmail.ParseAddress(in.Destination)
+		if err != nil || to.Address != in.Destination {
+			return nil, monitorAlertInvalid("Resend requires one recipient address")
+		}
+		sender := strings.TrimSpace(in.Sender)
+		from, err := netmail.ParseAddress(sender)
+		if err != nil || from.Address == "" || !monitorText(sender, 254, true) {
+			return nil, monitorAlertInvalid("Resend requires a verified sender address")
+		}
+		in.Sender = sender
+		if in.Secret != "" && !mail.ValidResendAPIKey(in.Secret) {
+			return nil, monitorAlertInvalid("invalid Resend API key")
+		}
+		if _, err := p.monitorCipher(); err != nil {
+			return nil, err
+		}
 	default:
 		return nil, monitorAlertInvalid("unknown notification channel kind")
+	}
+	if in.Kind != "resend" {
+		in.Sender = ""
 	}
 	tx, err := p.DB.Begin()
 	if err != nil {
@@ -460,8 +490,8 @@ func (p *Platform) SaveMonitorChannel(accountID, id int64, in models.Notificatio
 		if count >= monitorMaxChannels {
 			return nil, fmt.Errorf("%w: channel limit reached", ErrMonitorConflict)
 		}
-		res, err := tx.Exec(`INSERT INTO monitoring_channels(account_id, name, kind, destination, enabled, created_at, updated_at) VALUES(?,?,?,?,?,?,?)`,
-			accountID, in.Name, in.Kind, in.Destination, monitorBool(in.Enabled), now, now)
+		res, err := tx.Exec(`INSERT INTO monitoring_channels(account_id, name, kind, destination, sender, enabled, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?)`,
+			accountID, in.Name, in.Kind, in.Destination, in.Sender, monitorBool(in.Enabled), now, now)
 		if err != nil {
 			return nil, err
 		}
@@ -482,11 +512,15 @@ func (p *Platform) SaveMonitorChannel(accountID, id int64, in models.Notificatio
 		}
 	}
 	c.ID = id
-	if in.Kind == "telegram" {
+	if in.Kind == "telegram" || in.Kind == "resend" {
+		label := "Telegram token"
+		if in.Kind == "resend" {
+			label = "Resend API key"
+		}
 		if in.Secret != "" {
 			c.ciphertext, err = p.encryptMonitorSecret(accountID, id, in.Secret)
 		} else if c.ciphertext == "" {
-			err = monitorAlertInvalid("Telegram token is required")
+			err = monitorAlertInvalid(label + " is required")
 		} else {
 			_, err = p.decryptMonitorSecret(c)
 		}
@@ -496,8 +530,9 @@ func (p *Platform) SaveMonitorChannel(accountID, id int64, in models.Notificatio
 	} else {
 		c.ciphertext = ""
 	}
-	_, err = tx.Exec(`UPDATE monitoring_channels SET name=?, kind=?, destination=?, enabled=?, secret_ciphertext=?, updated_at=? WHERE id=? AND account_id=?`,
-		in.Name, in.Kind, in.Destination, monitorBool(in.Enabled), c.ciphertext, now, id, accountID)
+	_, err = tx.Exec(`UPDATE monitoring_channels SET name=?, kind=?, destination=?, sender=?, enabled=?, secret_ciphertext=?, updated_at=?
+		WHERE id=? AND account_id=?`,
+		in.Name, in.Kind, in.Destination, in.Sender, monitorBool(in.Enabled), c.ciphertext, now, id, accountID)
 	if err != nil {
 		return nil, err
 	}
@@ -579,7 +614,8 @@ func (p *Platform) TestMonitorChannel(ctx context.Context, accountID, id int64) 
 		}
 		return err
 	}
-	return p.sendMonitorNotification(ctx, c, "Notification channel test", "test", "This is a test notification from Cogitor IoT monitoring.")
+	// No idempotency key: repeated tests must each deliver a message.
+	return p.sendMonitorNotification(ctx, c, "Notification channel test", "test", "This is a test notification from Cogitor IoT monitoring.", "")
 }
 
 func monitorHistoryLimit(limit int) int {
@@ -994,7 +1030,7 @@ func (p *Platform) monitorFinishDelivery(claim *monitorClaim, now int64, sendErr
 	return err
 }
 
-type monitorSendFunc func(context.Context, monitorStoredChannel, string, string, string) error
+type monitorSendFunc func(context.Context, monitorStoredChannel, string, string, string, string) error
 
 func (p *Platform) monitorDispatchOnce(ctx context.Context, now int64, send monitorSendFunc) (bool, error) {
 	started := time.Now()
@@ -1006,13 +1042,13 @@ func (p *Platform) monitorDispatchOnce(ctx context.Context, now int64, send moni
 	var c monitorStoredChannel
 	var enabled int
 	var name, state, message, channels string
-	err = p.DB.QueryRow(`SELECT c.id, c.account_id, c.name, c.kind, c.destination, c.enabled, c.secret_ciphertext, e.name, e.state, e.message, r.channel_ids
+	err = p.DB.QueryRow(`SELECT c.id, c.account_id, c.name, c.kind, c.destination, c.sender, c.enabled, c.secret_ciphertext, e.name, e.state, e.message, r.channel_ids
 		FROM monitoring_deliveries nd JOIN monitoring_alert_events e ON e.id=nd.event_id AND e.account_id=nd.account_id
 		JOIN monitoring_rules r ON r.id=e.rule_id AND r.account_id=nd.account_id
 		JOIN monitoring_channels c ON c.id=nd.channel_id AND c.account_id=nd.account_id
 		JOIN accounts a ON a.id=nd.account_id JOIN devices d ON d.id=r.device_id JOIN products pr ON pr.id=d.product_pk
 		WHERE nd.id=? AND nd.lease_token=? AND nd.status='sending' AND c.enabled=1 AND r.enabled=1 AND a.status='active' AND d.enabled=1 AND pr.account_id=nd.account_id`,
-		claim.id, claim.token).Scan(&c.ID, &c.AccountID, &c.Name, &c.Kind, &c.Destination, &enabled, &c.ciphertext, &name, &state, &message, &channels)
+		claim.id, claim.token).Scan(&c.ID, &c.AccountID, &c.Name, &c.Kind, &c.Destination, &c.Sender, &enabled, &c.ciphertext, &name, &state, &message, &channels)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return true, err
 	}
@@ -1022,14 +1058,16 @@ func (p *Platform) monitorDispatchOnce(ctx context.Context, now int64, send moni
 	} else {
 		c.Enabled, c.HasSecret = enabled == 1, c.ciphertext != ""
 		sendCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-		err = send(sendCtx, c, name, state, message)
+		// A delivery row is unique per (event, channel), so its id is a stable
+		// idempotency key: a retry after an ambiguous failure cannot deliver twice.
+		err = send(sendCtx, c, name, state, message, "cogitor-monitoring-"+strconv.FormatInt(claim.id, 10))
 		cancel()
 	}
 	// Retry-After starts when the attempt completes, not before a slow send.
 	return true, p.monitorFinishDelivery(claim, now+time.Since(started).Milliseconds(), err)
 }
 
-func (p *Platform) sendMonitorNotification(ctx context.Context, c monitorStoredChannel, name, state, message string) error {
+func (p *Platform) sendMonitorNotification(ctx context.Context, c monitorStoredChannel, name, state, message, idempotency string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -1046,6 +1084,16 @@ func (p *Platform) sendMonitorNotification(ctx context.Context, c monitorStoredC
 			return &monitorSendError{message: "notification secret unavailable", permanent: true}
 		}
 		return sendMonitorTelegram(ctx, nil, token, c.Destination, name+"\n"+state+"\n"+message)
+	case "resend":
+		apiKey, err := p.decryptMonitorSecret(c)
+		if err != nil {
+			return &monitorSendError{message: "notification secret unavailable", permanent: true}
+		}
+		subject, text, htmlBody, err := mail.AlertEmail(name, state, message)
+		if err != nil {
+			return &monitorSendError{message: "notification encoding failed", permanent: true}
+		}
+		return sendMonitorResend(ctx, nil, apiKey, c.Sender, c.Destination, subject, text, htmlBody, idempotency)
 	default:
 		return &monitorSendError{message: "unsupported notification channel", permanent: true}
 	}
@@ -1092,7 +1140,7 @@ func sendMonitorTelegram(ctx context.Context, transport http.RoundTripper, token
 	if readErr == nil && len(payload) <= 64*1024 && decodeErr == nil && resp.StatusCode >= 200 && resp.StatusCode < 300 && result.OK {
 		return nil
 	}
-	delay := monitorRetryAfter(resp.Header.Get("Retry-After"), time.Now())
+	delay := mail.RetryAfter(resp.Header.Get("Retry-After"), time.Now())
 	if result.Parameters.RetryAfter > 0 {
 		seconds := min(result.Parameters.RetryAfter, int64(86400))
 		if d := time.Duration(seconds) * time.Second; d > delay {
@@ -1107,12 +1155,16 @@ func sendMonitorTelegram(ctx context.Context, transport http.RoundTripper, token
 	return &monitorSendError{message: "Telegram notification rejected", retryAfter: delay, permanent: permanent}
 }
 
-func monitorRetryAfter(raw string, now time.Time) time.Duration {
-	if seconds, err := strconv.ParseInt(raw, 10, 64); err == nil && seconds > 0 {
-		return time.Duration(min(seconds, int64(86400))) * time.Second
+// sendMonitorResend delivers one alert through the client shared with account
+// mail. The delivery history stores only the fixed reason carried by
+// *mail.ResendError; the response body and the API key never reach it.
+func sendMonitorResend(ctx context.Context, transport http.RoundTripper, apiKey, sender, recipient, subject, text, htmlBody, idempotency string) error {
+	err := mail.SendResend(ctx, transport, mail.ResendRequest{
+		APIKey: apiKey, From: sender, To: recipient, Subject: subject, Text: text, HTML: htmlBody, Idempotency: idempotency,
+	})
+	var rejected *mail.ResendError
+	if errors.As(err, &rejected) {
+		return &monitorSendError{message: rejected.Reason, retryAfter: rejected.RetryAfter, permanent: rejected.Permanent}
 	}
-	if date, err := http.ParseTime(raw); err == nil && date.After(now) {
-		return min(date.Sub(now), 24*time.Hour)
-	}
-	return 0
+	return err
 }

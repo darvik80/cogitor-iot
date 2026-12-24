@@ -89,12 +89,15 @@
 
 | Переменная | По умолчанию | Описание |
 |-----------|-------------|----------|
-| `EMAIL_MODE` | `log` | `log` — ссылка в stdout; `smtp` — отправка письма |
+| `EMAIL_MODE` | `log` | `log` — ссылка в stdout; `smtp` — отправка письма; `resend` — отправка через API Resend |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | — | Обязательны для режима `smtp` |
+| `RESEND_API_KEY` / `RESEND_FROM` | — | Обязательны для режима `resend`: API-ключ Resend и подтверждённый адрес отправителя. Формат `Cogitor IoT <alerts@example.com>` допускается |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Ссылки подтверждения, Google callback, OTA URL |
 | `REQUIRE_EMAIL_VERIFY` | `false` | Требовать подтверждение для входа |
 | `REGISTER_ENABLED` | `true` | Разрешить саморегистрацию |
 | `REGISTER_DEFAULT_ROLE` | `admin` | Глобальная `role`, записываемая саморегистрирующимся пользователям |
+
+`EMAIL_MODE=resend` отправляет те же письма в `https://api.resend.com/emails` вместо работы с SMTP-сервером, поэтому хост без исходящих портов 25/465/587 всё равно доставляет ссылки подтверждения и приглашений. Сначала подтвердите домен отправки в аккаунте Resend. Если `RESEND_API_KEY` или `RESEND_FROM` не задан, режим падает в `log` — это видно по строке запуска `email_mode=log`. После изменения этих значений платформу нужно перезапустить. На мониторинг режим не влияет: доставка алертов выбирается на канале, и канал `email` по-прежнему требует `EMAIL_MODE=smtp` — см. [эксплуатацию](11-operations.md#account-mail-verification-and-invitations).
 
 ---
 

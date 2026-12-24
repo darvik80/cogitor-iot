@@ -123,6 +123,27 @@ func TestSendAlertLocalSMTPAndEscapedPortalHTML(t *testing.T) {
 	}
 }
 
+func TestAlertEmailParts(t *testing.T) {
+	subject, text, htmlOut, err := AlertEmail("Boiler temp", "firing", "value 41 > limit 30 & <b>hot</b>")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if subject != "[Cogitor IoT] firing: Boiler temp" {
+		t.Errorf("subject = %q", subject)
+	}
+	for _, want := range []string{"Boiler temp", "State: firing", "value 41 > limit 30 & <b>hot</b>"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text missing %q: %q", want, text)
+		}
+	}
+	if !strings.Contains(htmlOut, "value 41 &gt; limit 30 &amp; &lt;b&gt;hot&lt;/b&gt;") || strings.Contains(htmlOut, "<b>hot</b>") {
+		t.Errorf("html not escaped: %s", htmlOut)
+	}
+	if !strings.Contains(htmlOut, "firing") || !strings.Contains(htmlOut, "Boiler temp") {
+		t.Error("html missing the rule name or state")
+	}
+}
+
 func TestCheckAlertSTARTTLS(t *testing.T) {
 	for _, tt := range []struct {
 		name           string

@@ -140,6 +140,41 @@ func TestMonitoringAPIChannelsRulesAndHistoryIsolation(t *testing.T) {
 	e.expect(e.do("DELETE", path, "alertowner", nil), 204, "delete channel")
 }
 
+// TestMonitoringAPIResendChannelSenderRoundTrip pins the HTTP contract of the
+// Resend kind: the sender is readable, the API key never is.
+func TestMonitoringAPIResendChannelSenderRoundTrip(t *testing.T) {
+	e := newTestEnv(t)
+	e.user("resendowner")
+	base := "/api/v1/monitoring"
+	const apiKey = "re_api_0123456789abcdef0123456789"
+	const sender = "Cogitor IoT <alerts@example.test>"
+	input := models.NotificationChannelInput{NotificationChannel: models.NotificationChannel{
+		Name: "Ops mail", Kind: "resend", Destination: "oncall@example.test", Sender: sender, Enabled: true,
+	}, Secret: apiKey}
+	rec := e.do("POST", base+"/channels", "resendowner", input)
+	e.expect(rec, 201, "resend channel create")
+	channel := decode[models.NotificationChannel](t, rec)
+	if channel.Sender != sender || !channel.HasSecret || strings.Contains(rec.Body.String(), apiKey) {
+		t.Fatalf("resend create: %+v %s", channel, rec.Body.String())
+	}
+	path := base + "/channels/" + itoa(channel.ID)
+	input.Secret = ""
+	e.expect(e.do("PUT", path, "resendowner", input), 200, "preserve API key")
+	list := decode[[]models.NotificationChannel](t, e.do("GET", base+"/channels", "resendowner", nil))
+	if len(list) != 1 || list[0].Sender != sender || !list[0].HasSecret || strings.Contains(list[0].Destination, apiKey) {
+		t.Fatalf("resend list: %+v", list)
+	}
+	if body := e.do("GET", base+"/channels", "resendowner", nil).Body.String(); strings.Contains(body, apiKey) {
+		t.Fatalf("API key exposed: %s", body)
+	}
+	input.Kind = "email"
+	rec = e.do("PUT", path, "resendowner", input)
+	e.expect(rec, 200, "kind switch")
+	if got := decode[models.NotificationChannel](t, rec); got.Sender != "" || got.HasSecret {
+		t.Fatalf("kind switch kept Resend data: %+v", got)
+	}
+}
+
 func TestMonitoringAPIBoundaryValidation(t *testing.T) {
 	e := newTestEnv(t)
 	e.user("monitorinvalid")

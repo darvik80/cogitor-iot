@@ -294,6 +294,7 @@ func (s *SetupService) Apply() error {
 	}
 
 	// Build config from wizard state
+	live := config.Load()
 	cfg := config.Config{
 		Database: config.DatabaseConfig{
 			Driver: s.state.DatabaseDriver,
@@ -317,7 +318,12 @@ func (s *SetupService) Apply() error {
 			SMTPUser: s.state.SMTPUser,
 			SMTPPass: s.state.SMTPPass,
 			SMTPFrom: s.state.SMTPFrom,
-			Mode:     emailMode(s.state.SMTPHost),
+			Mode:     emailMode(s.state.SMTPHost, live.Email.Mode),
+			// The wizard has no Resend step, so an operator's choice of the Resend
+			// transport (env or a pre-seeded config.yml) is carried through the
+			// rewrite instead of being erased with the rest of the email block.
+			ResendAPIKey: live.Email.ResendAPIKey,
+			ResendFrom:   live.Email.ResendFrom,
 		},
 		MQTT: config.MQTTConfig{
 			Addr:    ":1883",
@@ -490,11 +496,28 @@ func syscallAccessW(dir string) error {
 	return nil
 }
 
-func emailMode(smtpHost string) string {
+// emailMode is the mode the wizard's SMTP step implies. An explicit Resend
+// transport survives the step: filling a host for monitoring channels must not
+// move account mail back onto SMTP that the operator did not ask for.
+func emailMode(smtpHost, configured string) string {
+	if strings.EqualFold(strings.TrimSpace(configured), "resend") {
+		return "resend"
+	}
 	if strings.TrimSpace(smtpHost) == "" {
 		return "log"
 	}
 	return "smtp"
+}
+
+type setupEmailConfig struct {
+	Mode         string `yaml:"mode"`
+	SMTPHost     string `yaml:"smtp_host"`
+	SMTPPort     int    `yaml:"smtp_port,omitempty"`
+	SMTPUser     string `yaml:"smtp_user"`
+	SMTPPass     string `yaml:"smtp_pass"`
+	SMTPFrom     string `yaml:"smtp_from"`
+	ResendAPIKey string `yaml:"resend_api_key,omitempty"`
+	ResendFrom   string `yaml:"resend_from,omitempty"`
 }
 
 type setupYAMLConfig struct {
@@ -509,15 +532,8 @@ type setupYAMLConfig struct {
 		PublicBaseURL    string `yaml:"public_base_url"`
 		BrokerHostPublic string `yaml:"broker_host_public"`
 	} `yaml:"platform"`
-	Email *struct {
-		Mode     string `yaml:"mode"`
-		SMTPHost string `yaml:"smtp_host"`
-		SMTPPort int    `yaml:"smtp_port"`
-		SMTPUser string `yaml:"smtp_user"`
-		SMTPPass string `yaml:"smtp_pass"`
-		SMTPFrom string `yaml:"smtp_from"`
-	} `yaml:"email,omitempty"`
-	MQTT *struct {
+	Email *setupEmailConfig `yaml:"email,omitempty"`
+	MQTT  *struct {
 		Addr        string `yaml:"addr"`
 		WSAddr      string `yaml:"ws_addr"`
 		WSPublicURL string `yaml:"ws_public_url,omitempty"`
@@ -537,23 +553,18 @@ func marshalConfigYAML(cfg config.Config) ([]byte, error) {
 
 	mode := strings.TrimSpace(cfg.Email.Mode)
 	if mode == "" {
-		mode = emailMode(cfg.Email.SMTPHost)
+		mode = emailMode(cfg.Email.SMTPHost, mode)
 	}
-	if cfg.Email.SMTPHost != "" || mode == "smtp" {
-		out.Email = &struct {
-			Mode     string `yaml:"mode"`
-			SMTPHost string `yaml:"smtp_host"`
-			SMTPPort int    `yaml:"smtp_port"`
-			SMTPUser string `yaml:"smtp_user"`
-			SMTPPass string `yaml:"smtp_pass"`
-			SMTPFrom string `yaml:"smtp_from"`
-		}{
-			Mode:     mode,
-			SMTPHost: cfg.Email.SMTPHost,
-			SMTPPort: cfg.Email.SMTPPort,
-			SMTPUser: cfg.Email.SMTPUser,
-			SMTPPass: cfg.Email.SMTPPass,
-			SMTPFrom: cfg.Email.SMTPFrom,
+	if cfg.Email.SMTPHost != "" || mode == "smtp" || mode == "resend" {
+		out.Email = &setupEmailConfig{
+			Mode:         mode,
+			SMTPHost:     cfg.Email.SMTPHost,
+			SMTPPort:     cfg.Email.SMTPPort,
+			SMTPUser:     cfg.Email.SMTPUser,
+			SMTPPass:     cfg.Email.SMTPPass,
+			SMTPFrom:     cfg.Email.SMTPFrom,
+			ResendAPIKey: cfg.Email.ResendAPIKey,
+			ResendFrom:   cfg.Email.ResendFrom,
 		}
 	}
 	if cfg.MQTT.TLSCert != "" || cfg.MQTT.Addr != "" || cfg.MQTT.WSAddr != "" {

@@ -88,11 +88,31 @@ If ESP32 gets `transport_read(): EOF` / `mqtt_message_receive() returned -2` —
 
 ---
 
+## Account mail (verification and invitations)
+
+`EMAIL_MODE` chooses the transport for account mail: `log` writes the link to stdout, `smtp` sends through a relay, `resend` posts to the Resend email API.
+
+| Environment | YAML key | Setting |
+|-------------|----------|---------|
+| `EMAIL_MODE` | `email.mode` | `log` (default) \| `smtp` \| `resend` |
+| `RESEND_API_KEY` | `email.resend_api_key` | Resend API key |
+| `RESEND_FROM` | `email.resend_from` | Address verified in the Resend account; a display name is accepted (`Cogitor IoT <alerts@example.com>`) |
+
+Resend needs a verified sending domain and **both** values; with either missing the mode degrades to `log`, which the startup line `email_mode=log` reports. Restart after changing them.
+
+The request goes to the fixed endpoint `https://api.resend.com/emails` with the key in an `Authorization` header and the mandatory `User-Agent`; redirects are refused, so the key never reaches another host. Response bodies and transport errors are not logged — a rejection logs only its mapped, fixed reason. `config.yml` is written `0600`, the same as the SMTP password and the JWT secret.
+
+The setup wizard has no Resend step, but it keeps an existing Resend choice: completing the wizard rewrites `config.yml` with `email.mode: resend` and its key and from-address instead of dropping them.
+
+Monitoring does **not** follow this setting. Alert delivery is chosen per channel: `email` requires `EMAIL_MODE=smtp`, while `resend` and `telegram` channels carry their own credentials — so a host without SMTP sends alerts through a [Resend channel](#resend-channels-email-api) even with `EMAIL_MODE=log`.
+
+---
+
 ## Database
 
 Selected by `DATABASE_DRIVER`:
 
-- **SQLite** (default) — pure-Go driver, WAL mode, `busy_timeout=5000`, single connection. File: `DATABASE_DSN` (legacy `SQLITE_PATH`), default `/opt/iot-platform/lib/platform.db`.
+- **SQLite** (default) — pure-Go driver, WAL mode, `busy_timeout=5000`, `synchronous(NORMAL)`, read pool with an application-level writer gate (see above). File: `DATABASE_DSN` (legacy `SQLITE_PATH`), default `/opt/iot-platform/lib/platform.db`.
 - **PostgreSQL** — `DATABASE_DRIVER=postgres`, `DATABASE_DSN=postgres://…` (if the DSN is empty the default is `postgres://localhost:5432/iot_platform?sslmode=disable`).
 
 Common to both:
@@ -176,7 +196,7 @@ Use the platform's **existing email configuration**, via environment variables o
 
 | Environment | YAML key | Setting |
 |-------------|----------|---------|
-| `EMAIL_MODE` | `email.mode` | `smtp`, or leave unset with a host configured; explicit `log` disables real delivery |
+| `EMAIL_MODE` | `email.mode` | `smtp`, or leave unset with a host configured; explicit `log` disables real delivery; `resend` sends account mail through the API and leaves these channels failing — use a Resend channel |
 | `SMTP_HOST` | `email.smtp_host` | SMTP server hostname; required for sending |
 | `SMTP_PORT` | `email.smtp_port` | Default `587` |
 | `SMTP_FROM` | `email.smtp_from` | Valid sender address accepted by your SMTP provider |
@@ -199,9 +219,23 @@ The token is encrypted at rest with **AES-GCM**, using a key derived from `JWT_S
 
 Saving a channel alone does **not** send a test, but an enabled rule referencing it may send a notification. The explicit Test action sends a real message; a disabled channel cannot be tested. A channel referenced by a rule must be removed from that rule before deletion.
 
+### Resend channels (email API)
+
+Resend delivers the same alert email through its HTTP API, so a host without an SMTP relay can still send mail. An admin creates the channel with:
+
+| Field | Value |
+|-------|-------|
+| `destination` | One recipient address |
+| `sender` | A sender verified in your Resend account: `alerts@example.com` or `Cogitor IoT <alerts@example.com>` |
+| `secret` | The Resend API key, stored encrypted exactly like a Telegram token |
+
+The platform posts to `https://api.resend.com/emails` with `Authorization: Bearer`, an explicit `User-Agent` (the API rejects requests without one) and an `Idempotency-Key` derived from the outbox row, so a retry after an ambiguous timeout cannot deliver the same alert twice. Redirects are refused: the key never travels to another host. Delivery history records only a fixed phrase mapped from the machine-readable error name; response bodies and transport errors are never stored or logged.
+
+Quota exhaustion, a suspended or restricted key, and an unverified sender are **permanent** failures and stop retrying after the first attempt. Rotating `JWT_SECRET` makes stored keys unreadable exactly as with Telegram tokens; re-enter them afterwards.
+
 ### Delivery, history and troubleshooting
 
-Rule evaluation runs **server-side every 5 seconds**. A separate notification worker sends messages independently of browser sessions; closing `/monitoring` does not stop alerts, and slow SMTP/Telegram does not block evaluation.
+Rule evaluation runs **server-side every 5 seconds**. A separate notification worker sends messages independently of browser sessions; closing `/monitoring` does not stop alerts, and slow SMTP/Telegram/Resend delivery does not block evaluation.
 
 - The persisted outbox uses `pending`, `sending`, `sent`, `failed`, with leased claims and at most **5 attempts**. Retryable failures use backoff; permanent failures can terminate earlier.
 - Older unfinished notifications for the same rule/channel block newer ones until completion or terminal failure, preserving firing/recovery order.
@@ -210,7 +244,7 @@ Rule evaluation runs **server-side every 5 seconds**. A separate notification wo
 - History displays the latest **100** events/deliveries. The API accepts `limit=1..500` (default `100`) and exposes attempts, the sanitized last error and next retry time.
 - Monitoring history is **not** automatically pruned by `TELEMETRY_RETENTION_DAYS`; include it in database capacity planning and backups. Telemetry retention still affects widget queries.
 
-If no message arrives, check the active account, device/rule/channel enabled flags, selected channels, sustain/cooldown, and History delivery status. For SMTP check mode/host/TLS/authentication; for Telegram check destination, bot permissions and whether `JWT_SECRET` changed. Test deliberately after fixing configuration, then observe new rule events.
+If no message arrives, check the active account, device/rule/channel enabled flags, selected channels, sustain/cooldown, and History delivery status. For SMTP check mode/host/TLS/authentication; for Telegram check destination, bot permissions and whether `JWT_SECRET` changed; for Resend check the verified sender, the recipient address and the key's remaining quota. Test deliberately after fixing configuration, then observe new rule events.
 
 ---
 

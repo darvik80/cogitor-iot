@@ -85,7 +85,12 @@ type EmailConfig struct {
 	SMTPUser string
 	SMTPPass string
 	SMTPFrom string
-	Mode     string // smtp | log
+	Mode     string
+	// ResendAPIKey and ResendFrom carry the Resend transport for account mail,
+	// selected by EMAIL_MODE=resend: verification and invitation links are posted
+	// to an HTTP API instead of an SMTP relay, so a host without one still mails.
+	ResendAPIKey string
+	ResendFrom   string
 }
 
 type RegisterConfig struct {
@@ -246,12 +251,14 @@ func Load() Config {
 			JWTSecret: getenv("JWT_SECRET", DevJWTSecret, "AUTH_JWT_SECRET"),
 		},
 		Email: EmailConfig{
-			SMTPHost: getenv("SMTP_HOST", "", "EMAIL_SMTP_HOST"),
-			SMTPPort: getenvInt("SMTP_PORT", 587, "EMAIL_SMTP_PORT"),
-			SMTPUser: getenv("SMTP_USER", "", "EMAIL_SMTP_USER"),
-			SMTPPass: getenv("SMTP_PASS", "", "EMAIL_SMTP_PASS"),
-			SMTPFrom: getenv("SMTP_FROM", "noreply@cogitor.local", "EMAIL_SMTP_FROM"),
-			Mode:     strings.ToLower(getenv("EMAIL_MODE", "")),
+			SMTPHost:     getenv("SMTP_HOST", "", "EMAIL_SMTP_HOST"),
+			SMTPPort:     getenvInt("SMTP_PORT", 587, "EMAIL_SMTP_PORT"),
+			SMTPUser:     getenv("SMTP_USER", "", "EMAIL_SMTP_USER"),
+			SMTPPass:     getenv("SMTP_PASS", "", "EMAIL_SMTP_PASS"),
+			SMTPFrom:     getenv("SMTP_FROM", "noreply@cogitor.local", "EMAIL_SMTP_FROM"),
+			Mode:         strings.ToLower(getenv("EMAIL_MODE", "")),
+			ResendAPIKey: getenv("RESEND_API_KEY", "", "EMAIL_RESEND_API_KEY"),
+			ResendFrom:   getenv("RESEND_FROM", "", "EMAIL_RESEND_FROM"),
 		},
 		Register: RegisterConfig{
 			Enabled:       getenvBool("REGISTER_ENABLED", true, "AUTH_REGISTER_ENABLED"),
@@ -298,12 +305,21 @@ func Load() Config {
 
 // ── Methods ──────────────────────────────────────────────────────────
 
-// EffectiveMode is smtp when a host is configured, unless EMAIL_MODE=log.
-// An unset mode with no host stays log. The setup wizard used to omit
-// email.mode, so a host in config.yml must be enough to send mail.
+// EffectiveMode is the transport for account mail: log when EMAIL_MODE=log or
+// nothing usable is configured, resend when EMAIL_MODE=resend carries both an API
+// key and a from-address, smtp when a host is configured. The setup wizard used to
+// omit email.mode, so a host in config.yml must be enough to send mail. A
+// half-configured resend stays log rather than failing the platform: devices must
+// keep working when mail does not.
 func (e EmailConfig) EffectiveMode() string {
 	mode := strings.ToLower(strings.TrimSpace(e.Mode))
 	if mode == "log" {
+		return "log"
+	}
+	if mode == "resend" {
+		if strings.TrimSpace(e.ResendAPIKey) != "" && strings.TrimSpace(e.ResendFrom) != "" {
+			return "resend"
+		}
 		return "log"
 	}
 	if strings.TrimSpace(e.SMTPHost) == "" {

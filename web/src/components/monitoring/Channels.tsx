@@ -25,7 +25,7 @@ export function Channels({ request, writable, refresh }: { request: MonitoringRe
     <ResourceState loading={channels.loading} error={channels.error} empty={!channels.data?.length} retry={channels.reload} />
     {error && <div className="alert alert-danger" role="alert">{error}</div>}{notice && <div className="alert alert-info" role="status">{notice}</div>}
     {!!channels.data?.length && <div className="panel table-responsive"><table className="table table-sm align-middle mb-0"><thead><tr><th>{t('common.name')}</th><th>{t('monitoring.channelKind')}</th><th>{t('monitoring.destination')}</th><th>{t('common.status')}</th>{writable && <th>{t('monitoring.actions')}</th>}</tr></thead><tbody>{channels.data.map(channel => <tr key={channel.id}>
-      <td>{channel.name}</td><td>{t(`monitoring.channelKind.${channel.kind}`)}</td><td className="text-break mono">{channel.destination}{channel.kind === 'telegram' && <small className="d-block muted">{t(channel.has_secret ? 'monitoring.secretStored' : 'monitoring.secretMissing')}</small>}</td>
+      <td>{channel.name}</td><td>{t(`monitoring.channelKind.${channel.kind}`)}</td><td className="text-break mono">{channel.destination}{channel.kind === 'resend' && channel.sender && <small className="d-block muted">{channel.sender}</small>}{secretBadge(channel, t) && <small className="d-block muted">{secretBadge(channel, t)}</small>}</td>
       <td>{t(channel.enabled ? 'monitoring.enabled' : 'monitoring.disabled')}</td>
       {writable && <td><div className="d-flex flex-wrap gap-2"><button className="btn btn-sm btn-outline-secondary" disabled={busy} onClick={() => setEditing({ channel })}>{t('common.edit')}</button><button className="btn btn-sm btn-outline-warning" disabled={busy || !channel.enabled} onClick={() => { void act(channel, true); }}>{t('monitoring.testNotification')}</button><button className="btn btn-sm btn-outline-danger" disabled={busy} onClick={() => { void act(channel, false); }}>{t('common.delete')}</button></div></td>}
     </tr>)}</tbody></table></div>}
@@ -34,10 +34,16 @@ export function Channels({ request, writable, refresh }: { request: MonitoringRe
     }} />}
   </>;
 }
+// Only the secret-backed kinds report a stored credential; email needs none.
+function secretBadge(channel: Channel, t: (key: string) => string) {
+  if (channel.kind === 'email') return '';
+  if (channel.kind === 'resend') return t(channel.has_secret ? 'monitoring.keyStored' : 'monitoring.keyMissing');
+  return t(channel.has_secret ? 'monitoring.secretStored' : 'monitoring.secretMissing');
+}
 function ChannelEditor({ channel, onClose, onSave }: { channel?: Channel; onClose: () => void; onSave: (input: ChannelInput) => Promise<void> }) {
   const t = useT();
   // Deliberately construct a write model: tokens are write-only and never read back.
-  const [input, setInput] = useState<ChannelInput>({ name: channel?.name || '', kind: channel?.kind || 'email', destination: channel?.destination || '', enabled: channel?.enabled ?? true, secret: '' });
+  const [input, setInput] = useState<ChannelInput>({ name: channel?.name || '', kind: channel?.kind || 'email', destination: channel?.destination || '', sender: channel?.sender || '', enabled: channel?.enabled ?? true, secret: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const change = (patch: Partial<ChannelInput>) => { setInput(current => ({ ...current, ...patch })); setError(''); };

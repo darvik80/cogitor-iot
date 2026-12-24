@@ -71,6 +71,20 @@ var emailTmpl = template.Must(template.New("email").Parse(`<!DOCTYPE html>
 </body>
 </html>`))
 
+// AlertEmail builds the subject and both body parts of a monitoring alert. SMTP
+// and API delivery share it so the recipient reads the same message either way.
+func AlertEmail(name, state, message string) (subject, text, htmlOut string, err error) {
+	htmlOut, err = renderHTML(emailContent{
+		Title: "Monitoring alert", Lead: name, Badge: state, Body: message,
+		FinePrint: "You received this notification from your Cogitor IoT monitoring rules.",
+	})
+	if err != nil {
+		return "", "", "", err
+	}
+	return "[Cogitor IoT] " + state + ": " + name,
+		name + "\nState: " + state + "\n\n" + message + "\n", htmlOut, nil
+}
+
 func renderHTML(c emailContent) (string, error) {
 	var buf bytes.Buffer
 	if err := emailTmpl.Execute(&buf, c); err != nil {
