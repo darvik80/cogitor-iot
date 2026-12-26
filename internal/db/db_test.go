@@ -466,7 +466,10 @@ func TestMigrateResendChannelRebuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer raw.Close()
-	raw.SetMaxOpenConns(1)
+	// The production SQLite pool is four connections wide, and PRAGMA
+	// foreign_keys is per-connection: a rebuild must apply under a pool, not only
+	// on the single connection the other migration tests pin.
+	raw.SetMaxOpenConns(4)
 	if err := migrate(raw, DialectSQLite); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
@@ -505,6 +508,27 @@ func TestMigrateResendChannelRebuild(t *testing.T) {
 	}
 	if _, err := raw.Exec(`SELECT sender FROM monitoring_channels`); err == nil {
 		t.Fatal("rewind kept the sender column")
+	}
+
+	// A child row makes a mis-applied PRAGMA visible here rather than somewhere
+	// else: if foreign keys stayed enforced during the rebuild, the delivery would
+	// be cascade-deleted with the parent table instead of the migration failing.
+	if _, err := raw.Exec(`INSERT INTO products(id, account_id, product_id, name, topic_style_default, created_at, updated_at) VALUES(1,1,'pk1','p1','full',?,?)`, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`INSERT INTO devices(id, product_pk, device_id, name, topic_style, fw_version, status, created_at, updated_at) VALUES(1,1,'dev1','d1','short','1.0.0','online',?,?)`, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`INSERT INTO monitoring_rules(id, account_id, device_id, name, kind, missing_seconds, cooldown_seconds, enabled, since, created_at, updated_at)
+		VALUES(1,1,1,'No data','no_data',60,60,1,?,?,?)`, now, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`INSERT INTO monitoring_alert_events(id, account_id, rule_id, name, state, message, created_at) VALUES(1,1,1,'No data','firing','device offline',?)`, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`INSERT INTO monitoring_deliveries(id, account_id, event_id, channel_id, status, attempts, last_error, next_attempt, created_at, updated_at)
+		VALUES(1,1,1,2,'pending',0,'',?,?,?)`, now, now, now); err != nil {
+		t.Fatal(err)
 	}
 
 	if err := migrate(raw, DialectSQLite); err != nil {
@@ -546,6 +570,9 @@ func TestMigrateResendChannelRebuild(t *testing.T) {
 	var n int
 	if err := raw.QueryRow(`SELECT COUNT(1) FROM sqlite_master WHERE type='index' AND name='idx_monitoring_channels_account'`).Scan(&n); err != nil || n != 1 {
 		t.Errorf("channel index missing after rebuild (n=%d err=%v)", n, err)
+	}
+	if err := raw.QueryRow(`SELECT COUNT(1) FROM monitoring_deliveries WHERE id=1 AND channel_id=2`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("delivery row for channel 2 lost after rebuild (n=%d err=%v)", n, err)
 	}
 	if _, err := raw.Exec(`INSERT INTO monitoring_channels(account_id, name, kind, destination, enabled, created_at, updated_at)
 		VALUES(99,'Ghost','email','a@example.com',1,?,?)`, now, now); err == nil {
