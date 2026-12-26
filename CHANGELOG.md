@@ -2,11 +2,6 @@
 
 All notable changes to Cogitor IoT Platform are documented in this file.
 
-## [Unreleased]
-
-### Changed
-- **Device applets are now extensions.** The word described a browser-plugin fantasy — an app store with sandboxing and signing, which the feature never had — while what a device actually reports is a set of configured, remotely updatable capabilities of its firmware. Renamed consistently across dashboard, in-app docs, README and protocol docs (EN/RU): the tab is **Extensions** (`?tab=extensions`), the components live in `web/src/components/extensions/*`, and the device-facing names follow. **This is a wire change with no compatibility shim**: the RPC methods are `extension` and `extension-config` (was `applet`, `applet-config`) and the feature token is `features: ["extensions"]` (was `["applets"]`). Firmware still reporting the old token shows no tab and receives no calls; it has to be rebuilt to match. `install-*`, `source-*`, `config-set` and `cmd` were already name-neutral and are unchanged, and the platform stores nothing about extensions, so there is no migration.
-
 ## [1.12.2] - 2026-12-24
 
 ### Added
@@ -14,6 +9,7 @@ All notable changes to Cogitor IoT Platform are documented in this file.
 - **Resend account mail**: `EMAIL_MODE=resend` sends verification and invitation mail through the same API, so a host with no outbound SMTP relay still delivers links — `RESEND_API_KEY` plus a verified `RESEND_FROM` replace `SMTP_*`. The Resend client moved into `internal/mail` and is shared with monitoring channels, keeping one fixed endpoint, refused redirects, mandatory `User-Agent` and non-reflective failure copy; account mail sends **no** `Idempotency-Key`, so a repeated invitation always delivers a fresh link. A mode without both values degrades to `log`, and the startup line `email_mode=` reports the effective transport. The setup wizard has no Resend step but preserves an existing one when it rewrites `config.yml`. Alert `email` channels still need `EMAIL_MODE=smtp`; per-channel `resend` and `telegram` credentials are unaffected.
 
 ### Changed
+- **Device applets are now extensions.** The word described a browser-plugin fantasy — an app store with sandboxing and signing, which the feature never had — while what a device actually reports is a set of configured, remotely updatable capabilities of its firmware. Renamed consistently across dashboard, in-app docs, README and protocol docs (EN/RU): the tab is **Extensions** (`?tab=extensions`), the components live in `web/src/components/extensions/*`, and the device-facing names follow. **This is a wire change with no compatibility shim**: the RPC methods are `extension` and `extension-config` (was `applet`, `applet-config`) and the feature token is `features: ["extensions"]` (was `["applets"]`). `install-*`, `source-*`, `config-set` and `cmd` were already name-neutral and are unchanged, and the platform stores nothing about extensions, so there is no migration.
 - **Startup migrations hold one connection**: `migrate` now runs the whole set on a pinned connection instead of going through the pool. `PRAGMA foreign_keys=OFF` is per-connection, and a rebuild migration needs it to drop a table that other tables reference — the engine used to set it on whichever connection the pool handed back, which worked only because an idle pool returns the same one. Since 1.12.1 the SQLite pool is four connections wide, so the pragma now reaches the connection that actually runs the transaction. `TestMigrateResendChannelRebuild` runs at that production pool size and keeps a `monitoring_deliveries` child row across the rebuild, because a pragma that failed to apply would cascade-delete such a row instead of raising an error.
 
 ### Fixed
@@ -23,6 +19,7 @@ All notable changes to Cogitor IoT Platform are documented in this file.
 - Migration `012_resend_channel.sql` runs on startup and rebuilds `monitoring_channels` on SQLite. The channel itself needs no environment variables; `kind: "email"` still uses the SMTP relay.
 - 1.12.1 was never tagged, so this release carries the 1.12.1 hotfix set as well — its upgrade notes apply to the install from 1.12.0.
 - Account mail over Resend needs `EMAIL_MODE=resend` with both `RESEND_API_KEY` and `RESEND_FROM`, a verified sending domain, and a restart. Alert channels of kind `email` then fail delivery — create a `resend` channel per account instead.
+- Firmware has to be rebuilt to match the renamed device contract: a device still reporting `features: ["applets"]` shows no Extensions tab and receives no `extension` calls, so it keeps working as a plain device and silently loses the capability UI rather than breaking. Nothing else in the install changes; no migration runs for it.
 
 ## [1.12.1] - 2026-12-12
 
