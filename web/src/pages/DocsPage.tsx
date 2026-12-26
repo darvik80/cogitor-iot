@@ -234,7 +234,6 @@ export function DocsPage() {
             <li>{t('docs.monitoring.email')}</li>
             <li>{t('docs.monitoring.tls')}</li>
             <li>{t('docs.monitoring.telegram')}</li>
-            <li>{t('docs.monitoring.resend')}</li>
             <li>{t('docs.monitoring.secret')}</li>
           </ul>
           <p className="alert alert-warning">{t('docs.monitoring.test')}</p>

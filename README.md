@@ -154,7 +154,7 @@ The dashboard is a React SPA embedded into the Go binary. It provides a dark-the
 | **Device Groups** | Logical groups of devices for filtering and organisation |
 | **Products** | Device archetypes — create products, define RPC methods, telemetry metrics, attributes |
 | **OTA** | Firmware management — upload `.bin`, register URLs, notify devices, Auto-OTA toggles, job tracking |
-| **Monitoring** | Account dashboards, chart wizard, threshold/no-data/offline alerts, Telegram/email/Resend channels and delivery history |
+| **Monitoring** | Account dashboards, chart wizard, threshold/no-data/offline alerts, Telegram and email channels and delivery history |
 | **Transport** | Live MQTT and CoAP sessions, connected clients (device / Node-RED / service), real-time broker and CoAP event trails |
 | **Events & logs** | Device events and `v1/me/l` logs filtered by severity, device, and time range |
 | **Device Detail** | Connection info, telemetry, attributes, OTA, plugins, RPC, **Extensions** (list/console/install, nested properties, Lua editor), events |
@@ -564,7 +564,7 @@ Configuration priority (first non-empty wins): **OS env → `./config.yml` → `
 | `RESEND_API_KEY` | | Resend API key — required for `EMAIL_MODE=resend` |
 | `RESEND_FROM` | | Verified from-address, e.g. `Cogitor IoT <alerts@example.com>` |
 
-`EMAIL_MODE` covers verification and invitation mail only. Monitoring delivery is chosen per channel: `email` needs an SMTP relay, while `resend` and `telegram` channels carry their own credentials — a host without SMTP still alerts through a Resend channel. See [Operations](docs/en/11-operations.md#account-mail-verification-and-invitations).
+`EMAIL_MODE` chooses the transport for both account mail and monitoring alert email: `smtp` sends through your relay with `SMTP_FROM` as the sender, `resend` posts through the Resend API with `RESEND_FROM` as the sender, and `log` never delivers alerts. An email channel names only a recipient; Telegram channels keep their own bot token. See [Operations](docs/en/11-operations.md#account-mail-verification-and-invitations).
 
 ### Example environment (systemd `EnvironmentFile` / compose `.env`)
 
@@ -698,7 +698,7 @@ Full-style topics are prefixed with `iot/v1/{product}/{device}/` (shown below as
 Since **v1.9.0**, the **Monitoring** page provides account-wide dashboards and alerts:
 - A widget wizard for line/bar charts, stat, gauge and table views using received device metrics; layouts are saved in the account's database records.
 - Threshold, no-data and offline rules with sustain duration and repeat-notification intervals.
-- Telegram, email and Resend API channels, explicit test messages, event and delivery history.
+- Telegram and email channels (email over SMTP or the Resend API, chosen by `EMAIL_MODE`), explicit test messages, event and delivery history.
 - Admin/operator dashboard editing; admin-only rule and channel management; read-only access for viewers (channels excluded).
 
 See the [monitoring guide](docs/en/11-operations.md#monitoring) for setup, timing, permissions and troubleshooting, or [API examples](docs/en/02-api.md#monitoring). In the portal, open **Documentation → Monitoring and alerts** or the help link on the Monitoring page. This feature is separate from the per-device `metrics-dashboard` plugin.

@@ -223,19 +223,16 @@ test('channel payload preserves a saved secret by omission and never includes re
   assert.match(validateChannel({ ...input, kind: 'email', destination: 'bad' }), /email$/);
   assert.equal(validateChannel({ ...input, kind: 'email', destination: 'ops@example.test' }), '');
 });
-test('Resend channel needs a verified sender and an API key, both write-only', () => {
-  const input = { name: ' Resend ', kind: 'resend', destination: ' ops@example.test ', sender: ' Cogitor IoT <alerts@example.test> ', enabled: true, secret: '   ' };
-  assert.deepEqual(channelPayload(input), { name: 'Resend', kind: 'resend', destination: 'ops@example.test', sender: 'Cogitor IoT <alerts@example.test>', enabled: true });
-  assert.equal(validateChannel(input, true), '');
-  assert.equal(validateChannel({ ...input, sender: 'alerts@example.test' }, true), '');
-  assert.match(validateChannel({ ...input, sender: '' }, true), /sender$/);
-  assert.match(validateChannel({ ...input, sender: 'alerts at example.test' }, true), /sender$/);
-  assert.match(validateChannel({ ...input, sender: 'a@example.test, b@example.test' }, true), /sender$/);
-  assert.match(validateChannel({ ...input, destination: 'nope' }, true), /email$/);
-  assert.match(validateChannel(input, false), /secret$/);
-  assert.equal(channelPayload({ ...input, secret: ' re_secret ' }).secret, 're_secret');
-  assert.equal('sender' in channelPayload({ ...input, kind: 'telegram', destination: '-123', secret: 'token' }), false);
-  assert.equal('secret' in channelPayload({ ...input, kind: 'email', secret: 're_secret' }), false);
+test('email channel names only a recipient; the mail transport and sender come from the platform config', () => {
+  assert.deepEqual([...CHANNEL_KINDS], ['email', 'telegram']);
+  const input = { name: ' Ops mail ', kind: 'email', destination: ' ops@example.test ', enabled: true, secret: 'do-not-send', sender: 'alerts@example.test' };
+  assert.deepEqual(channelPayload(input), { name: 'Ops mail', kind: 'email', destination: 'ops@example.test', enabled: true });
+  assert.equal(validateChannel(input), '');
+  assert.equal(validateChannel(input, false), '');
+  for (const destination of ['', 'nope', 'a@example.test, b@example.test']) {
+    assert.match(validateChannel({ ...input, destination }), /email$/);
+  }
+  assert.match(validateChannel({ ...input, name: '   ' }), /title$/);
 });
 test('account guard blocks requests before dispatch after switch, logout or abort', async () => {
   let calls = 0;

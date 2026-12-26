@@ -434,15 +434,13 @@ Secret-masked response shape (`201`; no `secret` field is returned):
 ```json
 {
   "id": 7, "account_id": 1, "name": "Duty chat", "kind": "telegram",
-  "destination": "@plant_alerts", "sender": "", "enabled": true, "has_secret": true
+  "destination": "@plant_alerts", "enabled": true, "has_secret": true
 }
 ```
 
 Telegram accepts a numeric chat ID or `@channel`; the bot must have permission to write there. Tokens are encrypted with AES-GCM using a `JWT_SECRET`-derived key and account/channel binding. `PUT /channels/{id}` supplies channel configuration; blank/omitted `secret` preserves an existing Telegram token. After `JWT_SECRET` rotation, re-enter tokens; there is no automatic migration.
 
-For email use `kind: "email"`, one email address as `destination` and no secret. Sending uses existing `email.*` YAML / SMTP environment configuration; `EMAIL_MODE=log` fails notification delivery rather than marking it sent. See [SMTP/TLS setup](11-operations.md#monitoring).
-
-For Resend use `kind: "resend"`, one recipient address as `destination`, a verified `sender` (bare address or `Display Name <address>`) and the API key as `secret`. Delivery posts the alert to `https://api.resend.com/emails`, so no SMTP server is configured or required. `sender` is read back; the key never is. Blank/omitted `secret` preserves a stored key, while changing `kind` clears both `sender` and the stored secret. Retries of the same outbox row reuse one `Idempotency-Key`, so an ambiguous timeout cannot send the alert twice.
+For email use `kind: "email"`, one email address as `destination` and no secret. The channel names only a recipient: the transport and sender come from the platform mail configuration (`EMAIL_MODE=smtp` with `SMTP_FROM`, or `EMAIL_MODE=resend` with `RESEND_FROM`). There is no `resend` channel kind and no per-channel sender or API key. `EMAIL_MODE=log` or an incomplete configuration fails notification delivery rather than marking it sent. Retries of the same outbox row reuse one `Idempotency-Key`, so an ambiguous timeout cannot send the alert twice. See [SMTP/TLS and Resend setup](11-operations.md#monitoring).
 
 Saving alone does not send a test, but an enabled rule may send. Explicit `POST /channels/{id}/test` sends a **real message** through an enabled channel; it is synchronous, not an outbox delivery. Remove channel references from rules before deleting a channel (`409` otherwise). Channel updates cancel its queued deliveries.
 

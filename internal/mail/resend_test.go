@@ -2,6 +2,7 @@ package mail
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -124,6 +125,59 @@ func TestSenderInvitationAndVerificationUseResend(t *testing.T) {
 				t.Fatal("API key travelled in the body")
 			}
 		})
+	}
+}
+
+// Alert mail follows the same transport switch as account mail: EMAIL_MODE=resend
+// posts the alert to the API, carrying the outbox row's idempotency key, while the
+// explicit test action (no key) must deliver every time.
+func TestSendAlertUsesResendAndIdempotency(t *testing.T) {
+	transport := &recordingTransport{}
+	s, _ := resendSender("resend", resendTestKey, "Cogitor IoT <alerts@iot.example>", transport)
+	if err := s.SendAlert(context.Background(), "oncall@iot.example", "Temperature", "firing", "too hot", "cogitor-monitoring-7"); err != nil {
+		t.Fatal(err)
+	}
+	if transport.calls != 1 {
+		t.Fatalf("calls = %d", transport.calls)
+	}
+	if got := transport.request.Header.Get("Idempotency-Key"); got != "cogitor-monitoring-7" {
+		t.Fatalf("idempotency = %q", got)
+	}
+	if got := transport.request.Header.Get("Authorization"); got != "Bearer "+resendTestKey {
+		t.Fatalf("authorization = %q", got)
+	}
+	payload := decodeResendBody(t, transport.bodyOut)
+	if payload["from"] != "Cogitor IoT <alerts@iot.example>" || payload["subject"] != "[Cogitor IoT] firing: Temperature" {
+		t.Fatalf("payload = %+v", payload)
+	}
+	if to, ok := payload["to"].([]any); !ok || len(to) != 1 || to[0] != "oncall@iot.example" {
+		t.Fatalf("to = %v", payload["to"])
+	}
+	if text, _ := payload["text"].(string); text != "Temperature\nState: firing\n\ntoo hot\n" {
+		t.Fatalf("text = %q", text)
+	}
+	if html, _ := payload["html"].(string); html == "" {
+		t.Fatal("html part missing")
+	}
+
+	tested := &recordingTransport{}
+	s, _ = resendSender("resend", resendTestKey, "Cogitor IoT <alerts@iot.example>", tested)
+	if err := s.SendAlert(context.Background(), "oncall@iot.example", "Notification channel test", "test", "message", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := tested.request.Header.Get("Idempotency-Key"); got != "" {
+		t.Fatalf("test alert carried idempotency key %q", got)
+	}
+
+	// Half-configured Resend degrades to log, and log mode must fail the alert
+	// instead of reporting a delivery that never left the host.
+	broken := &recordingTransport{}
+	s, _ = resendSender("resend", "", "Cogitor IoT <alerts@iot.example>", broken)
+	if err := s.SendAlert(context.Background(), "oncall@iot.example", "Temperature", "firing", "too hot", "cogitor-monitoring-7"); err == nil {
+		t.Fatal("log mode delivered alert")
+	}
+	if broken.calls != 0 {
+		t.Fatalf("network calls = %d", broken.calls)
 	}
 }
 

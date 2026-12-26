@@ -12,29 +12,46 @@ import (
 	"time"
 )
 
-// SendAlert uses the configured SMTP sender, never log-mode delivery. All dynamic
-// content remains plain strings in the portal's auto-escaping HTML template.
-func (s *Sender) SendAlert(ctx context.Context, to, name, state, message string) error {
+// SendAlert delivers one alert over the configured transport — SMTP or the Resend
+// API, whichever EffectiveMode selects. Log mode never delivers: an alert written
+// to stdout would be marked sent. idempotency, when set, reaches Resend so a retry
+// of the same outbox row cannot send the alert twice. All dynamic content remains
+// plain strings in the portal's auto-escaping HTML template.
+func (s *Sender) SendAlert(ctx context.Context, to, name, state, message, idempotency string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if s.Cfg.Email.EffectiveMode() != "smtp" || s.Cfg.Email.SMTPPort < 1 || s.Cfg.Email.SMTPPort > 65535 {
-		return errors.New("alert SMTP is not configured")
+	mode := s.Cfg.Email.EffectiveMode()
+	if mode != "smtp" && mode != "resend" {
+		return errors.New("alert email transport is not configured")
 	}
-	if strings.ContainsAny(to+s.Cfg.Email.SMTPFrom, "\r\n") {
+	fromAddr := s.Cfg.Email.SMTPFrom
+	if mode == "resend" {
+		fromAddr = s.Cfg.Email.ResendFrom
+	}
+	if strings.ContainsAny(to+fromAddr, "\r\n") {
 		return errors.New("invalid alert mail address")
 	}
 	recipient, err := netmail.ParseAddress(to)
 	if err != nil || recipient.Address != to {
 		return errors.New("invalid alert mail recipient")
 	}
-	from, err := netmail.ParseAddress(s.Cfg.Email.SMTPFrom)
-	if err != nil {
+	from, err := netmail.ParseAddress(fromAddr)
+	if err != nil || from.Address == "" {
 		return errors.New("invalid alert mail sender")
 	}
 	subject, text, html, err := AlertEmail(name, state, message)
 	if err != nil {
 		return err
+	}
+	if mode == "resend" {
+		return SendResend(ctx, s.Transport, ResendRequest{
+			APIKey: s.Cfg.Email.ResendAPIKey, From: s.Cfg.Email.ResendFrom, To: to,
+			Subject: subject, Text: text, HTML: html, Idempotency: idempotency,
+		})
+	}
+	if s.Cfg.Email.SMTPPort < 1 || s.Cfg.Email.SMTPPort > 65535 {
+		return errors.New("alert SMTP is not configured")
 	}
 	msg, err := buildMessage(formatFrom(s.Cfg.Email.SMTPFrom), to, subject, text, html)
 	if err != nil {

@@ -101,7 +101,7 @@ func TestSendAlertLocalSMTPAndEscapedPortalHTML(t *testing.T) {
 		}
 	}()
 	sender := alertSMTPSender(t, ln)
-	if err := sender.SendAlert(context.Background(), "operations@example.test", "<script>alert(1)</script>", "firing", "Unsafe <img src=x onerror=alert(1)> & value > 30"); err != nil {
+	if err := sender.SendAlert(context.Background(), "operations@example.test", "<script>alert(1)</script>", "firing", "Unsafe <img src=x onerror=alert(1)> & value > 30", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-serverErr; err != nil {
@@ -266,21 +266,21 @@ func TestSendAlertSMTPDataResult(t *testing.T) {
 
 func TestSendAlertSMTPRejectsUnconfiguredAndHeaderInjection(t *testing.T) {
 	sender := &Sender{}
-	if err := sender.SendAlert(context.Background(), "to@example.test", "name", "firing", "message"); err == nil {
+	if err := sender.SendAlert(context.Background(), "to@example.test", "name", "firing", "message", ""); err == nil {
 		t.Fatal("log mode falsely delivered alert")
 	}
 	ln := alertSMTPListener(t)
 	sender = alertSMTPSender(t, ln)
-	if err := sender.SendAlert(context.Background(), "to@example.test\r\nBcc:other@example.test", "name", "firing", "message"); err == nil {
+	if err := sender.SendAlert(context.Background(), "to@example.test\r\nBcc:other@example.test", "name", "firing", "message", ""); err == nil {
 		t.Fatal("recipient header injection accepted")
 	}
 	sender.Cfg.Email.SMTPFrom = "from@example.test\r\nBcc:other@example.test"
-	if err := sender.SendAlert(context.Background(), "to@example.test", "name", "firing", "message"); err == nil {
+	if err := sender.SendAlert(context.Background(), "to@example.test", "name", "firing", "message", ""); err == nil {
 		t.Fatal("sender header injection accepted")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := sender.SendAlert(ctx, "to@example.test", "name", "firing", "message"); !errors.Is(err, context.Canceled) {
+	if err := sender.SendAlert(ctx, "to@example.test", "name", "firing", "message", ""); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
@@ -303,7 +303,9 @@ func TestSendAlertSMTPCancellationInterruptsGreeting(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- alertSMTPSender(t, ln).SendAlert(ctx, "to@example.test", "name", "firing", "message") }()
+	go func() {
+		done <- alertSMTPSender(t, ln).SendAlert(ctx, "to@example.test", "name", "firing", "message", "")
+	}()
 	<-accepted
 	cancel()
 	select {

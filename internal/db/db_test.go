@@ -455,10 +455,10 @@ func TestMigrateThingsBoardRebuild(t *testing.T) {
 	}
 }
 
-// TestMigrateResendChannelRebuild verifies 012_resend_channel on SQLite: an
-// upgrade from the pre-Resend table keeps existing email/telegram rows and their
-// secrets, accepts kind 'resend', defaults the new sender column to empty and
-// restores foreign keys after the rebuild.
+// TestMigrateResendChannelRebuild verifies the channel rebuild chain (012 then
+// 013) on SQLite from the shape 006 created: existing email/telegram rows and
+// their secrets survive, the sender column and the 'resend' kind are gone, the
+// index is recreated and foreign keys are restored after the rebuild.
 func TestMigrateResendChannelRebuild(t *testing.T) {
 	path := filepath.Join(testDir(t), "resend.db")
 	raw, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)", filepath.ToSlash(path)))
@@ -491,7 +491,7 @@ func TestMigrateResendChannelRebuild(t *testing.T) {
 			SELECT id, account_id, name, kind, destination, enabled, secret_ciphertext, created_at, updated_at FROM monitoring_channels`,
 		`DROP TABLE monitoring_channels`,
 		`ALTER TABLE monitoring_channels_before RENAME TO monitoring_channels`,
-		`DELETE FROM schema_migrations WHERE name='012_resend_channel.sql'`,
+		`DELETE FROM schema_migrations WHERE name IN ('012_resend_channel.sql','013_unify_email_channel.sql')`,
 		`PRAGMA foreign_keys=ON`,
 	} {
 		if _, err := raw.Exec(stmt); err != nil {
@@ -532,7 +532,7 @@ func TestMigrateResendChannelRebuild(t *testing.T) {
 	}
 
 	if err := migrate(raw, DialectSQLite); err != nil {
-		t.Fatalf("apply 012: %v", err)
+		t.Fatalf("apply 012 and 013: %v", err)
 	}
 
 	var enabled int
@@ -540,31 +540,25 @@ func TestMigrateResendChannelRebuild(t *testing.T) {
 		id                 int64
 		kind, dest, secret string
 	}{{1, "email", "oncall@example.com", ""}, {2, "telegram", "-123", "v1:legacy"}} {
-		var kind, dest, sender, secret string
-		if err := raw.QueryRow(`SELECT kind, destination, sender, secret_ciphertext, enabled FROM monitoring_channels WHERE id=?`, want.id).
-			Scan(&kind, &dest, &sender, &secret, &enabled); err != nil {
+		var kind, dest, secret string
+		if err := raw.QueryRow(`SELECT kind, destination, secret_ciphertext, enabled FROM monitoring_channels WHERE id=?`, want.id).
+			Scan(&kind, &dest, &secret, &enabled); err != nil {
 			t.Fatalf("channel %d lost after rebuild: %v", want.id, err)
 		}
-		if kind != want.kind || dest != want.dest || secret != want.secret || sender != "" || enabled != 1 {
-			t.Errorf("channel %d mutated: kind=%q dest=%q sender=%q secret=%q enabled=%d", want.id, kind, dest, sender, secret, enabled)
+		if kind != want.kind || dest != want.dest || secret != want.secret || enabled != 1 {
+			t.Errorf("channel %d mutated: kind=%q dest=%q secret=%q enabled=%d", want.id, kind, dest, secret, enabled)
 		}
 	}
-
-	if _, err := raw.Exec(`INSERT INTO monitoring_channels(account_id, name, kind, destination, sender, enabled, created_at, updated_at)
-		VALUES(1,'Mail','resend','ops@example.com','Cogitor <alerts@example.com>',1,?,?)`, now, now); err != nil {
-		t.Errorf("resend kind rejected: %v", err)
+	if _, err := raw.Exec(`SELECT sender FROM monitoring_channels`); err == nil {
+		t.Error("sender column survived the rebuild")
 	}
-	if _, err := raw.Exec(`INSERT INTO monitoring_channels(account_id, name, kind, destination, enabled, created_at, updated_at)
-		VALUES(1,'Bare sender','resend','ops@example.com',1,?,?)`, now, now); err != nil {
-		t.Errorf("resend without a sender rejected: %v", err)
-	}
-	var sender string
-	if err := raw.QueryRow(`SELECT sender FROM monitoring_channels WHERE name='Bare sender'`).Scan(&sender); err != nil || sender != "" {
-		t.Errorf("sender default = %q err=%v", sender, err)
-	}
-	if _, err := raw.Exec(`INSERT INTO monitoring_channels(account_id, name, kind, destination, enabled, created_at, updated_at)
-		VALUES(1,'Hook','webhook','https://example.com/hook',1,?,?)`, now, now); err == nil {
-		t.Error("unknown channel kind accepted")
+	for _, stmt := range []string{
+		`INSERT INTO monitoring_channels(account_id, name, kind, destination, enabled, created_at, updated_at) VALUES(1,'Mail','resend','ops@example.com',1,` + fmt.Sprint(now, ",", now) + `)`,
+		`INSERT INTO monitoring_channels(account_id, name, kind, destination, enabled, created_at, updated_at) VALUES(1,'Hook','webhook','https://example.com/hook',1,` + fmt.Sprint(now, ",", now) + `)`,
+	} {
+		if _, err := raw.Exec(stmt); err == nil {
+			t.Errorf("unsupported channel kind accepted: %s", stmt)
+		}
 	}
 
 	var n int
@@ -577,5 +571,88 @@ func TestMigrateResendChannelRebuild(t *testing.T) {
 	if _, err := raw.Exec(`INSERT INTO monitoring_channels(account_id, name, kind, destination, enabled, created_at, updated_at)
 		VALUES(99,'Ghost','email','a@example.com',1,?,?)`, now, now); err == nil {
 		t.Error("FK not enforced after migration (foreign_keys not restored)")
+	}
+}
+
+// TestMigrateUnifyEmailChannelConvertsResendRows starts from a database that
+// already ran 012 (as the 1.12.2 preview did): a 'resend' channel becomes an
+// 'email' channel, its per-channel key is wiped, the sender column is dropped and
+// the remaining rows are untouched.
+func TestMigrateUnifyEmailChannelConvertsResendRows(t *testing.T) {
+	path := filepath.Join(testDir(t), "unify.db")
+	raw, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)", filepath.ToSlash(path)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	raw.SetMaxOpenConns(4)
+	if err := migrate(raw, DialectSQLite); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	// Put the table back into its 012 shape, as a host running the preview has it.
+	for _, stmt := range []string{
+		`PRAGMA foreign_keys=OFF`,
+		`CREATE TABLE monitoring_channels_012 (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+			name TEXT NOT NULL,
+			kind TEXT NOT NULL CHECK(kind IN ('email','telegram','resend')),
+			destination TEXT NOT NULL,
+			sender TEXT NOT NULL DEFAULT '',
+			enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+			secret_ciphertext TEXT NOT NULL DEFAULT '',
+			created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
+		`DROP TABLE monitoring_channels`,
+		`ALTER TABLE monitoring_channels_012 RENAME TO monitoring_channels`,
+		`CREATE INDEX IF NOT EXISTS idx_monitoring_channels_account ON monitoring_channels(account_id, id)`,
+		`DELETE FROM schema_migrations WHERE name='013_unify_email_channel.sql'`,
+		`PRAGMA foreign_keys=ON`,
+	} {
+		if _, err := raw.Exec(stmt); err != nil {
+			t.Fatalf("rewind to 012: %v", err)
+		}
+	}
+	now := NowMS()
+	if _, err := raw.Exec(`INSERT INTO accounts(id, slug, name, status, created_at, updated_at) VALUES(1,'acc','acc','active',?,?)`, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec(`INSERT INTO monitoring_channels(id, account_id, name, kind, destination, sender, enabled, secret_ciphertext, created_at, updated_at)
+		VALUES(1,1,'Ops','email','ops@example.com','',1,'',?,?),
+		      (2,1,'Bots','telegram','-123','',1,'v1:legacy',?,?),
+		      (3,1,'Mail','resend','oncall@example.com','Cogitor <alerts@example.com>',1,'v1:resendkey',?,?)`, now, now, now, now, now, now); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := migrate(raw, DialectSQLite); err != nil {
+		t.Fatalf("apply 013: %v", err)
+	}
+
+	for _, want := range []struct {
+		id                 int64
+		kind, dest, secret string
+	}{{1, "email", "ops@example.com", ""}, {2, "telegram", "-123", "v1:legacy"}, {3, "email", "oncall@example.com", ""}} {
+		var kind, dest, secret string
+		if err := raw.QueryRow(`SELECT kind, destination, secret_ciphertext FROM monitoring_channels WHERE id=?`, want.id).
+			Scan(&kind, &dest, &secret); err != nil {
+			t.Fatalf("channel %d: %v", want.id, err)
+		}
+		if kind != want.kind || dest != want.dest || secret != want.secret {
+			t.Errorf("channel %d = kind %q dest %q secret %q, want %q %q %q", want.id, kind, dest, secret, want.kind, want.dest, want.secret)
+		}
+	}
+	if _, err := raw.Exec(`SELECT sender FROM monitoring_channels`); err == nil {
+		t.Error("sender column survived 013")
+	}
+	if _, err := raw.Exec(`INSERT INTO monitoring_channels(account_id, name, kind, destination, enabled, created_at, updated_at)
+		VALUES(1,'Again','resend','x@example.com',1,?,?)`, now, now); err == nil {
+		t.Error("resend kind accepted after 013")
+	}
+	var n int
+	if err := raw.QueryRow(`SELECT COUNT(1) FROM sqlite_master WHERE type='index' AND name='idx_monitoring_channels_account'`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("channel index missing after 013 (n=%d err=%v)", n, err)
+	}
+	if _, err := raw.Exec(`INSERT INTO monitoring_channels(account_id, name, kind, destination, enabled, created_at, updated_at)
+		VALUES(99,'Ghost','email','a@example.com',1,?,?)`, now, now); err == nil {
+		t.Error("FK not enforced after 013 (foreign_keys not restored)")
 	}
 }

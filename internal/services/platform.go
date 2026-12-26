@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -76,6 +77,10 @@ type Platform struct {
 
 	Plugins         *PluginHub
 	ExternalPlugins *ExternalPluginHub
+
+	// alertTransport is the test seam for alert mail sent through Resend;
+	// production leaves it nil and uses the standard transport.
+	alertTransport http.RoundTripper
 }
 
 func New(database *db.DB, cfg config.Config, log *slog.Logger) *Platform {
