@@ -1,8 +1,8 @@
-// Pure protocol helpers for dynamic applets (spec: iot-platform-applets-spec.md).
+// Pure protocol helpers for dynamic extensions (spec: iot-platform-extensions-spec.md).
 // No DOM/API imports so these can be unit-tested directly under Node.
 
-export const APPLET_CHUNK_SIZE = 192;
-export const APPLET_MAX_FILE_SIZE = 65536;
+export const EXTENSION_CHUNK_SIZE = 192;
+export const EXTENSION_MAX_FILE_SIZE = 65536;
 /** embed lua source put limit (spec §5.10). */
 export const SOURCE_MAX_PUT_BYTES = 16384;
 /** embed lua source-get one-shot limit (spec §5.10). */
@@ -50,11 +50,11 @@ export function bytesToBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
-export function isValidAppletName(name: string): boolean {
+export function isValidExtensionName(name: string): boolean {
   return /^[a-z0-9_-]{1,15}$/.test(name) && name !== 'iot';
 }
 
-export function inferAppletName(filename: string): string {
+export function inferExtensionName(filename: string): string {
   const base = filename.replace(/\.[^.]+$/, '');
   const stripped = base.replace(/[-_]v?\d+(\.\d+)*$/i, '');
   return (stripped || base)
@@ -71,8 +71,8 @@ export type InstallChunk = {
 
 export function splitInstallChunks(bytes: Uint8Array): InstallChunk[] {
   const chunks: InstallChunk[] = [];
-  for (let offset = 0, seq = 0; offset < bytes.length; offset += APPLET_CHUNK_SIZE, seq++) {
-    const slice = bytes.subarray(offset, Math.min(offset + APPLET_CHUNK_SIZE, bytes.length));
+  for (let offset = 0, seq = 0; offset < bytes.length; offset += EXTENSION_CHUNK_SIZE, seq++) {
+    const slice = bytes.subarray(offset, Math.min(offset + EXTENSION_CHUNK_SIZE, bytes.length));
     chunks.push({
       seq,
       crc32: crc32Hex(slice),
@@ -82,13 +82,13 @@ export function splitInstallChunks(bytes: Uint8Array): InstallChunk[] {
   return chunks;
 }
 
-// Two firmware families report applets differently. STM32 (hello-stm32f4) sends
+// Two firmware families report extensions differently. STM32 (hello-stm32f4) sends
 // apps as name -> state string and has no transport block. embed-framework
 // (ESP32) sends apps as name -> { kind, state, ram, version } and reports
 // transport { active, available } (embed spec §3, §4.6).
-export type AppletProtocol = 'stm32' | 'embed';
+export type ExtensionProtocol = 'stm32' | 'embed';
 
-export function detectAppletProtocol(reported: Record<string, unknown> | undefined): AppletProtocol {
+export function detectExtensionProtocol(reported: Record<string, unknown> | undefined): ExtensionProtocol {
   const transport = reported?.transport;
   return transport !== null && typeof transport === 'object' ? 'embed' : 'stm32';
 }
@@ -102,7 +102,7 @@ export type ReportedAppRow = {
 };
 
 /** Map legacy embed aliases onto the shared wire vocabulary. */
-export function normalizeAppletState(state: string): string {
+export function normalizeExtensionState(state: string): string {
   if (state === 'enabled') return 'running';
   if (state === 'disabled') return 'stopped';
   return state;
@@ -115,13 +115,13 @@ export function normalizeReportedApps(raw: unknown): ReportedAppRow[] {
       const o = value as Record<string, unknown>;
       return {
         name,
-        state: normalizeAppletState(typeof o.state === 'string' ? o.state : 'unknown'),
+        state: normalizeExtensionState(typeof o.state === 'string' ? o.state : 'unknown'),
         kind: typeof o.kind === 'string' ? o.kind : undefined,
         version: typeof o.version === 'string' ? o.version : undefined,
         ram: typeof o.ram === 'number' ? o.ram : undefined,
       };
     }
-    return { name, state: normalizeAppletState(String(value)) };
+    return { name, state: normalizeExtensionState(String(value)) };
   });
 }
 
@@ -140,34 +140,34 @@ export function transportState(reported: Record<string, unknown> | undefined): T
   return { active: typeof o.active === 'string' ? o.active : undefined, available };
 }
 
-// Config write request. embed: method "applet" with action "config-set" (spec §5.9).
-// STM32: method "applet-config" with action "set" and an optional autostart flag.
+// Config write request. embed: method "extension" with action "config-set" (spec §5.9).
+// STM32: method "extension-config" with action "set" and an optional autostart flag.
 export function configSetRequest(
-  protocol: AppletProtocol,
+  protocol: ExtensionProtocol,
   name: string,
   config: Record<string, unknown>,
   autostart?: boolean,
 ): { method: string; params: Record<string, unknown> } {
   if (protocol === 'embed') {
-    return { method: 'applet', params: { action: 'config-set', name, config } };
+    return { method: 'extension', params: { action: 'config-set', name, config } };
   }
   const params: Record<string, unknown> = { name, action: 'set', config };
   if (autostart !== undefined) params.autostart = autostart;
-  return { method: 'applet-config', params };
+  return { method: 'extension-config', params };
 }
 
 // embed config limit (spec §5.9): 2 KB for the serialized config object.
 export const EMBED_CONFIG_MAX_BYTES = 2048;
 
-// STM32 applet-config limit (hello-stm32f4 spec): the serialized config must fit
-// the 127-byte per-applet slot in flash.
+// STM32 extension-config limit (hello-stm32f4 spec): the serialized config must fit
+// the 127-byte per-extension slot in flash.
 export const STM32_CONFIG_MAX_BYTES = 127;
 
 export function configFits(config: Record<string, unknown>, max: number = EMBED_CONFIG_MAX_BYTES): boolean {
   return new TextEncoder().encode(JSON.stringify(config)).length <= max;
 }
 
-// STM32 applet-config is usable only when the firmware echoes a `config` object on get.
+// STM32 extension-config is usable only when the firmware echoes a `config` object on get.
 // Older firmware answers get with autostart only, and its set reply is a stub that
 // reports success without persisting anything, so the UI must not offer saving there.
 export function stm32ConfigSupported(data: unknown): boolean {
@@ -188,14 +188,14 @@ export function parseAutostart(data: unknown, name: string): boolean | undefined
 }
 
 /** Wire types from embed `manifest.properties` (spec §5.7) → PluginFormField types. */
-export type AppletFormField = {
+export type ExtensionFormField = {
   key: string;
   type: 'number' | 'string' | 'select' | 'checkbox' | 'time' | 'timezone' | 'object' | 'array';
   label?: string;
   min?: number;
   max?: number;
   options?: { value: string; label: string }[];
-  fields?: AppletFormField[];
+  fields?: ExtensionFormField[];
   add?: unknown;
   add_label?: string;
   remove_label?: string;
@@ -203,7 +203,7 @@ export type AppletFormField = {
   wide?: boolean;
 };
 
-function mapAppletPropertyType(raw: string): AppletFormField['type'] | null {
+function mapExtensionPropertyType(raw: string): ExtensionFormField['type'] | null {
   switch (raw) {
     case 'boolean':
       return 'checkbox';
@@ -225,18 +225,18 @@ function mapAppletPropertyType(raw: string): AppletFormField['type'] | null {
  * Map embed/STM32 `manifest.properties[]` onto the shared PluginForm schema.
  * Unknown `type` values are dropped (never String(object)).
  */
-export function appletPropertiesToFormFields(props: unknown): AppletFormField[] {
+export function extensionPropertiesToFormFields(props: unknown): ExtensionFormField[] {
   if (!Array.isArray(props)) return [];
-  const out: AppletFormField[] = [];
+  const out: ExtensionFormField[] = [];
   for (const raw of props) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
     const p = raw as Record<string, unknown>;
     const key = typeof p.key === 'string' ? p.key : '';
     if (!key) continue;
-    const type = mapAppletPropertyType(typeof p.type === 'string' ? p.type : '');
+    const type = mapExtensionPropertyType(typeof p.type === 'string' ? p.type : '');
     if (!type) continue;
 
-    const field: AppletFormField = {
+    const field: ExtensionFormField = {
       key,
       type,
       label: typeof p.label === 'string' ? p.label : key,
@@ -255,7 +255,7 @@ export function appletPropertiesToFormFields(props: unknown): AppletFormField[] 
         .map((v) => ({ value: v, label: v }));
     }
     if ((type === 'object' || type === 'array') && Array.isArray(p.fields)) {
-      field.fields = appletPropertiesToFormFields(p.fields);
+      field.fields = extensionPropertiesToFormFields(p.fields);
     }
     out.push(field);
   }
@@ -263,7 +263,7 @@ export function appletPropertiesToFormFields(props: unknown): AppletFormField[] 
 }
 
 /** Seed missing config keys from property defaults / nested field defaults. */
-export function initialAppletConfig(
+export function initialExtensionConfig(
   properties: unknown,
   config: Record<string, unknown> | undefined,
 ): Record<string, unknown> {

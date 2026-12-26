@@ -95,7 +95,7 @@ Cogitor IoT Platform — **self-hosted, одно-бинарный IoT-бэкен
 | F-302 | RPC-консоль: автозаполнение из схемы + live `rpc-list` | P0 | ✅ |
 | F-303 | История RPC для каждого устройства | P1 | ✅ |
 | F-304 | Корреляция по JSON `id`; успех = `code: 0` | P0 | ✅ |
-| F-305 | Вкладка **Апплеты** при `reported.features` с `applets`: List / Console / Install для ESP32 и STM32 | P0 | ✅ |
+| F-305 | Вкладка **Расширения** при `reported.features` с `extensions`: List / Console / Install для ESP32 и STM32 | P0 | ✅ |
 | F-306 | Вложенные формы конфига из `manifest.properties` (`object`/`array`/`time`/`timezone`/…) | P0 | ✅ |
 | F-307 | Редактор Lua в Details при panel `editor` или `lang=lua` (`source-*`, ≤ 16 КиБ) | P1 | ✅ |
 

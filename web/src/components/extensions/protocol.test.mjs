@@ -1,21 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  APPLET_CHUNK_SIZE,
+  EXTENSION_CHUNK_SIZE,
   SAFE_CONSOLE_COMMANDS,
   crc32Hex,
-  inferAppletName,
-  isValidAppletName,
-  normalizeAppletState,
+  inferExtensionName,
+  isValidExtensionName,
+  normalizeExtensionState,
   parseAutostart,
   splitInstallChunks,
-  detectAppletProtocol,
+  detectExtensionProtocol,
   normalizeReportedApps,
   transportState,
   configSetRequest,
   configFits,
-  appletPropertiesToFormFields,
-  initialAppletConfig,
+  extensionPropertiesToFormFields,
+  initialExtensionConfig,
   findSourceEditorPanel,
   SOURCE_MAX_PUT_BYTES,
   EMBED_CONFIG_MAX_BYTES,
@@ -40,23 +40,23 @@ test('splitInstallChunks splits into 192-byte base64 chunks with per-chunk crc32
   assert.equal(chunks[1].seq, 1);
   assert.equal(chunks[2].seq, 2);
   assert.equal(chunks[0].data.length, 256); // 192 raw bytes = 256 base64 chars
-  assert.equal(chunks[0].crc32, crc32Hex(payload.subarray(0, APPLET_CHUNK_SIZE)));
-  assert.equal(chunks[2].crc32, crc32Hex(payload.subarray(APPLET_CHUNK_SIZE * 2)));
+  assert.equal(chunks[0].crc32, crc32Hex(payload.subarray(0, EXTENSION_CHUNK_SIZE)));
+  assert.equal(chunks[2].crc32, crc32Hex(payload.subarray(EXTENSION_CHUNK_SIZE * 2)));
 });
 
-test('isValidAppletName enforces [a-z0-9_-]{1,15} and rejects iot', () => {
-  assert.equal(isValidAppletName('site'), true);
-  assert.equal(isValidAppletName('my_app-2'), true);
-  assert.equal(isValidAppletName('iot'), false);
-  assert.equal(isValidAppletName(''), false);
-  assert.equal(isValidAppletName('Site'), false);
-  assert.equal(isValidAppletName('a'.repeat(16)), false);
+test('isValidExtensionName enforces [a-z0-9_-]{1,15} and rejects iot', () => {
+  assert.equal(isValidExtensionName('site'), true);
+  assert.equal(isValidExtensionName('my_app-2'), true);
+  assert.equal(isValidExtensionName('iot'), false);
+  assert.equal(isValidExtensionName(''), false);
+  assert.equal(isValidExtensionName('Site'), false);
+  assert.equal(isValidExtensionName('a'.repeat(16)), false);
 });
 
-test('inferAppletName strips extensions and version suffixes', () => {
-  assert.equal(inferAppletName('site-1.0.1.app'), 'site');
-  assert.equal(inferAppletName('coap_v2.json'), 'coap');
-  assert.equal(inferAppletName('store.app'), 'store');
+test('inferExtensionName strips extensions and version suffixes', () => {
+  assert.equal(inferExtensionName('site-1.0.1.app'), 'site');
+  assert.equal(inferExtensionName('coap_v2.json'), 'coap');
+  assert.equal(inferExtensionName('store.app'), 'store');
 });
 
 test('parseAutostart handles both current map and target boolean formats', () => {
@@ -72,23 +72,23 @@ test('SAFE_CONSOLE_COMMANDS excludes forbidden commands', () => {
   }
 });
 
-test('all applets.* i18n keys exist in both en and ru', () => {
-  const enKeys = Object.keys(en).filter((k) => k.startsWith('applets.')).sort();
-  const ruKeys = Object.keys(ru).filter((k) => k.startsWith('applets.')).sort();
+test('all extensions.* i18n keys exist in both en and ru', () => {
+  const enKeys = Object.keys(en).filter((k) => k.startsWith('extensions.')).sort();
+  const ruKeys = Object.keys(ru).filter((k) => k.startsWith('extensions.')).sort();
   assert.deepEqual(enKeys, ruKeys);
 });
 
-test('detectAppletProtocol: embed when transport block is present, stm32 otherwise', () => {
-  assert.equal(detectAppletProtocol({ transport: { active: 'coap', available: ['coap', 'mqtt'] } }), 'embed');
-  assert.equal(detectAppletProtocol({ apps: { http: 'running' } }), 'stm32');
-  assert.equal(detectAppletProtocol(undefined), 'stm32');
+test('detectExtensionProtocol: embed when transport block is present, stm32 otherwise', () => {
+  assert.equal(detectExtensionProtocol({ transport: { active: 'coap', available: ['coap', 'mqtt'] } }), 'embed');
+  assert.equal(detectExtensionProtocol({ apps: { http: 'running' } }), 'stm32');
+  assert.equal(detectExtensionProtocol(undefined), 'stm32');
 });
 
-test('normalizeAppletState maps legacy embed aliases', () => {
-  assert.equal(normalizeAppletState('enabled'), 'running');
-  assert.equal(normalizeAppletState('disabled'), 'stopped');
-  assert.equal(normalizeAppletState('running'), 'running');
-  assert.equal(normalizeAppletState('failed'), 'failed');
+test('normalizeExtensionState maps legacy embed aliases', () => {
+  assert.equal(normalizeExtensionState('enabled'), 'running');
+  assert.equal(normalizeExtensionState('disabled'), 'stopped');
+  assert.equal(normalizeExtensionState('running'), 'running');
+  assert.equal(normalizeExtensionState('failed'), 'failed');
 });
 
 test('normalizeReportedApps reads both string and object shapes', () => {
@@ -110,13 +110,13 @@ test('transportState exposes active transport and filters available list', () =>
   assert.deepEqual(transportState({}), { available: [] });
 });
 
-test('configSetRequest uses applet/config-set for embed and applet-config for stm32', () => {
+test('configSetRequest uses extension/config-set for embed and extension-config for stm32', () => {
   assert.deepEqual(configSetRequest('embed', 'thermo', { periodS: 120 }), {
-    method: 'applet',
+    method: 'extension',
     params: { action: 'config-set', name: 'thermo', config: { periodS: 120 } },
   });
   assert.deepEqual(configSetRequest('stm32', 'iot', { logLevel: 'warn' }, true), {
-    method: 'applet-config',
+    method: 'extension-config',
     params: { name: 'iot', action: 'set', config: { logLevel: 'warn' }, autostart: true },
   });
 });
@@ -133,7 +133,7 @@ test('configFits honours an explicit STM32 limit of 127 bytes', () => {
   assert.equal(configFits({ big: 'x'.repeat(130) }, STM32_CONFIG_MAX_BYTES), false);
 });
 
-test('stm32ConfigSupported requires a config object in the applet-config reply', () => {
+test('stm32ConfigSupported requires a config object in the extension-config reply', () => {
   assert.equal(stm32ConfigSupported({ name: 'iot', autostart: true, config: {} }), true);
   assert.equal(stm32ConfigSupported({ autostart: { iot: true } }), false);
   assert.equal(stm32ConfigSupported(undefined), false);
@@ -141,8 +141,8 @@ test('stm32ConfigSupported requires a config object in the applet-config reply',
   assert.equal(stm32ConfigSupported(['config']), false);
 });
 
-test('appletPropertiesToFormFields maps embed types and hides unknown', () => {
-  const fields = appletPropertiesToFormFields([
+test('extensionPropertiesToFormFields maps embed types and hides unknown', () => {
+  const fields = extensionPropertiesToFormFields([
     {
       key: 'strips',
       type: 'array',
@@ -183,8 +183,8 @@ test('appletPropertiesToFormFields maps embed types and hides unknown', () => {
   assert.equal(fields[3].fields?.[1].type, 'time');
 });
 
-test('initialAppletConfig seeds nested defaults without String(object)', () => {
-  const cfg = initialAppletConfig(
+test('initialExtensionConfig seeds nested defaults without String(object)', () => {
+  const cfg = initialExtensionConfig(
     [
       { key: 'strips', type: 'array', add: { gpio: 16 } },
       {

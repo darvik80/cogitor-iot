@@ -3,12 +3,12 @@ import { useT } from '../../i18n/I18nContext';
 import { formatBytes } from '../../utils/format';
 import { errorMsg, useToast } from '../Toast';
 import {
-  APPLET_MAX_FILE_SIZE,
-  appletRpc,
+  EXTENSION_MAX_FILE_SIZE,
+  extensionRpc,
   crc32Hex,
-  inferAppletName,
-  installAppletFile,
-  isValidAppletName,
+  inferExtensionName,
+  installExtensionFile,
+  isValidExtensionName,
 } from './protocol';
 
 type SelectedFile = {
@@ -18,7 +18,7 @@ type SelectedFile = {
   version?: string;
 };
 
-export function AppletInstallModal({
+export function ExtensionInstallModal({
   deviceId,
   initialName,
   existingState,
@@ -57,8 +57,8 @@ export function AppletInstallModal({
       return;
     }
     const buf = new Uint8Array(await file.arrayBuffer());
-    if (buf.length < 1 || buf.length > APPLET_MAX_FILE_SIZE) {
-      setFileError(t('applets.installSizeError', { max: formatBytes(APPLET_MAX_FILE_SIZE) }));
+    if (buf.length < 1 || buf.length > EXTENSION_MAX_FILE_SIZE) {
+      setFileError(t('extensions.installSizeError', { max: formatBytes(EXTENSION_MAX_FILE_SIZE) }));
       return;
     }
     let version: string | undefined;
@@ -66,16 +66,16 @@ export function AppletInstallModal({
       try {
         const parsed = JSON.parse(new TextDecoder().decode(buf)) as { name?: string; version?: string };
         if (typeof parsed.version === 'string') version = parsed.version;
-        if (!lockedName && !name && typeof parsed.name === 'string' && isValidAppletName(parsed.name)) {
+        if (!lockedName && !name && typeof parsed.name === 'string' && isValidExtensionName(parsed.name)) {
           setName(parsed.name);
         }
       } catch {
-        setFileError(t('applets.installInvalidJson'));
+        setFileError(t('extensions.installInvalidJson'));
         return;
       }
     }
     if (!lockedName && !name) {
-      const inferred = inferAppletName(file.name);
+      const inferred = inferExtensionName(file.name);
       if (inferred) setName(inferred);
     }
     const item: SelectedFile = { fileName: file.name, bytes: buf, crc32: crc32Hex(buf), version };
@@ -84,7 +84,7 @@ export function AppletInstallModal({
   };
 
   const trimmedName = name.trim();
-  const nameValid = isValidAppletName(trimmedName);
+  const nameValid = isValidExtensionName(trimmedName);
   const canSubmit = !installing && nameValid && (!!appFile || !!jsonFile) && !fileError;
 
   const handleInstall = async () => {
@@ -96,14 +96,14 @@ export function AppletInstallModal({
 
     try {
       if (isRunning && stopAndRestart) {
-        setStage(t('applets.installStageStop', { name: trimmedName }));
-        await appletRpc(deviceId, 'applet', { action: 'stop', name: trimmedName });
+        setStage(t('extensions.installStageStop', { name: trimmedName }));
+        await extensionRpc(deviceId, 'extension', { action: 'stop', name: trimmedName });
       }
 
       // Upload manifest (.json) first so metadata matches if .app follows.
       if (jsonFile) {
-        setStage(t('applets.installStageUpload', { file: `${trimmedName}.json` }));
-        await installAppletFile({
+        setStage(t('extensions.installStageUpload', { file: `${trimmedName}.json` }));
+        await installExtensionFile({
           deviceId,
           name: trimmedName,
           file: 'json',
@@ -114,8 +114,8 @@ export function AppletInstallModal({
       }
 
       if (appFile) {
-        setStage(t('applets.installStageUpload', { file: `${trimmedName}.app` }));
-        await installAppletFile({
+        setStage(t('extensions.installStageUpload', { file: `${trimmedName}.app` }));
+        await installExtensionFile({
           deviceId,
           name: trimmedName,
           file: 'app',
@@ -128,20 +128,20 @@ export function AppletInstallModal({
       const shouldStart = isRunning ? stopAndRestart : startAfter;
       if (shouldStart && !cancelledRef.current) {
         setProgress(null);
-        setStage(t('applets.installStageStart', { name: trimmedName }));
-        await appletRpc(deviceId, 'applet', { action: 'start', name: trimmedName });
+        setStage(t('extensions.installStageStart', { name: trimmedName }));
+        await extensionRpc(deviceId, 'extension', { action: 'start', name: trimmedName });
       }
 
-      toast.success(t('applets.installDone', { name: trimmedName }));
+      toast.success(t('extensions.installDone', { name: trimmedName }));
       await onInstalled(trimmedName, jsonFile?.version);
       onClose();
     } catch (e) {
       if (cancelledRef.current) {
-        setError(t('applets.installAborted'));
+        setError(t('extensions.installAborted'));
       } else {
         setError(errorMsg(e));
       }
-      // Refresh parent list in case we stopped the applet before a failure.
+      // Refresh parent list in case we stopped the extension before a failure.
       await onInstalled(trimmedName);
     } finally {
       setInstalling(false);
@@ -162,7 +162,7 @@ export function AppletInstallModal({
         <div className="modal-content">
           <div className="modal-header">
             <h5 className="modal-title">
-              {lockedName ? t('applets.updateTitle', { name: lockedName ? trimmedName : '' }) : t('applets.installTitle')}
+              {lockedName ? t('extensions.updateTitle', { name: lockedName ? trimmedName : '' }) : t('extensions.installTitle')}
             </h5>
             <button
               type="button"
@@ -178,11 +178,11 @@ export function AppletInstallModal({
             {fileError && <div className="alert alert-warning py-2 small">{fileError}</div>}
 
             <div className="mb-3">
-              <label className="form-label small muted mb-1" htmlFor="applet-install-name">
-                {t('applets.colName')}
+              <label className="form-label small muted mb-1" htmlFor="extension-install-name">
+                {t('extensions.colName')}
               </label>
               <input
-                id="applet-install-name"
+                id="extension-install-name"
                 type="text"
                 className={`form-control form-control-sm mono${trimmedName && !nameValid ? ' is-invalid' : ''}`}
                 value={name}
@@ -191,16 +191,16 @@ export function AppletInstallModal({
                 onChange={(e) => setName(e.target.value)}
               />
               {trimmedName && !nameValid && (
-                <div className="invalid-feedback">{t('applets.installNameHint')}</div>
+                <div className="invalid-feedback">{t('extensions.installNameHint')}</div>
               )}
             </div>
 
             <div className="mb-3">
-              <label className="form-label small muted mb-1" htmlFor="applet-install-app">
-                {t('applets.installAppFile')}
+              <label className="form-label small muted mb-1" htmlFor="extension-install-app">
+                {t('extensions.installAppFile')}
               </label>
               <input
-                id="applet-install-app"
+                id="extension-install-app"
                 type="file"
                 accept=".app,application/octet-stream"
                 className="form-control form-control-sm"
@@ -215,11 +215,11 @@ export function AppletInstallModal({
             </div>
 
             <div className="mb-3">
-              <label className="form-label small muted mb-1" htmlFor="applet-install-json">
-                {t('applets.installJsonFile')}
+              <label className="form-label small muted mb-1" htmlFor="extension-install-json">
+                {t('extensions.installJsonFile')}
               </label>
               <input
-                id="applet-install-json"
+                id="extension-install-json"
                 type="file"
                 accept=".json,application/json"
                 className="form-control form-control-sm"
@@ -237,29 +237,29 @@ export function AppletInstallModal({
             {isRunning ? (
               <div className="form-check mb-2">
                 <input
-                  id="applet-install-stop-restart"
+                  id="extension-install-stop-restart"
                   className="form-check-input"
                   type="checkbox"
                   checked={stopAndRestart}
                   disabled={installing}
                   onChange={(e) => setStopAndRestart(e.target.checked)}
                 />
-                <label className="form-check-label small" htmlFor="applet-install-stop-restart">
-                  {t('applets.installStopRestart')}
+                <label className="form-check-label small" htmlFor="extension-install-stop-restart">
+                  {t('extensions.installStopRestart')}
                 </label>
               </div>
             ) : (
               <div className="form-check mb-2">
                 <input
-                  id="applet-install-start-after"
+                  id="extension-install-start-after"
                   className="form-check-input"
                   type="checkbox"
                   checked={startAfter}
                   disabled={installing}
                   onChange={(e) => setStartAfter(e.target.checked)}
                 />
-                <label className="form-check-label small" htmlFor="applet-install-start-after">
-                  {t('applets.installStartAfter')}
+                <label className="form-check-label small" htmlFor="extension-install-start-after">
+                  {t('extensions.installStartAfter')}
                 </label>
               </div>
             )}
@@ -304,7 +304,7 @@ export function AppletInstallModal({
                   disabled={!canSubmit}
                   onClick={() => void handleInstall()}
                 >
-                  {t('applets.installBtn')}
+                  {t('extensions.installBtn')}
                 </button>
               </>
             )}

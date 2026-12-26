@@ -11,14 +11,14 @@ import { MetricCards } from '../components/MetricCards';
 import { RpcConsole } from '../components/RpcConsole';
 import { SeverityBadge, StatusBadge } from '../components/StatusBadge';
 import { DevicePlugins } from '../components/DevicePlugins';
-import { DeviceApplets } from '../components/DeviceApplets';
+import { DeviceExtensions } from '../components/DeviceExtensions';
 import { errorMsg, useToast } from '../components/Toast';
 import { formatOtaProgress } from '../utils/format';
 import { useT } from '../i18n/I18nContext';
 import { useAuth } from '../auth/AuthContext';
 import type { DeviceCredentials, DeviceDetail, Firmware, OTAJob } from '../types';
 
-type DetailTab = 'overview' | 'applets';
+type DetailTab = 'overview' | 'extensions';
 
 const LIVE_EVENTS = ['device.status', 'event', 'telemetry', 'mqtt', 'ota.progress'];
 
@@ -119,11 +119,11 @@ export function DeviceDetailPage() {
   const c = detail.connection;
   const connDialect = dialectOf(c.topic_style);
   const devDialect = dialectOf(d.topic_style);
-  // Applets tab appears only when the device reports the "applets" feature (spec §2).
+  // Extensions tab appears only when the device reports the "extensions" feature (spec §2).
   const features = detail.reported?.features;
-  const appletsSupported = Array.isArray(features) && features.includes('applets');
+  const extensionsSupported = Array.isArray(features) && features.includes('extensions');
   const canWrite = activeMembership?.role === 'admin' || activeMembership?.role === 'operator';
-  const currentTab: DetailTab = tab === 'applets' && !appletsSupported ? 'overview' : tab;
+  const currentTab: DetailTab = tab === 'extensions' && !extensionsSupported ? 'overview' : tab;
 
   return (
     <div>
@@ -177,17 +177,17 @@ export function DeviceDetailPage() {
             {t('device.overview')}
           </button>
         </li>
-        {appletsSupported && (
+        {extensionsSupported && (
           <li className="nav-item">
-            <button className={`nav-link${currentTab === 'applets' ? ' active' : ''}`} onClick={() => setTab('applets')}>
-              {t('device.applets')}
+            <button className={`nav-link${currentTab === 'extensions' ? ' active' : ''}`} onClick={() => setTab('extensions')}>
+              {t('device.extensions')}
             </button>
           </li>
         )}
       </ul>
 
-      {currentTab === 'applets' && (
-        <DeviceApplets
+      {currentTab === 'extensions' && (
+        <DeviceExtensions
           deviceId={d.id}
           online={d.status === 'online'}
           reported={detail.reported ?? undefined}

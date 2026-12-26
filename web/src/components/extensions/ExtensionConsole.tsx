@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n/I18nContext';
 import { errorMsg } from '../Toast';
-import { appletRpc, SAFE_CONSOLE_COMMANDS } from './protocol';
+import { extensionRpc, SAFE_CONSOLE_COMMANDS } from './protocol';
 
 type ConsoleEntry = {
   id: number;
@@ -11,7 +11,7 @@ type ConsoleEntry = {
   ts: string;
 };
 
-export function AppletConsole({
+export function ExtensionConsole({
   deviceId,
   disabled,
 }: {
@@ -42,7 +42,7 @@ export function AppletConsole({
         {
           id: nextId.current++,
           line: cmd,
-          output: t('applets.consoleTooLong'),
+          output: t('extensions.consoleTooLong'),
           isError: true,
           ts: new Date().toLocaleTimeString(),
         },
@@ -54,7 +54,7 @@ export function AppletConsole({
     setHistIdx(-1);
     setLine('');
     try {
-      const res = await appletRpc<{ text?: string; reply?: string } | null>(deviceId, 'cmd', { line: cmd });
+      const res = await extensionRpc<{ text?: string; reply?: string } | null>(deviceId, 'cmd', { line: cmd });
       // embed historically used `reply`; STM32 / unified contract use `text`.
       const text = res.data?.text ?? res.data?.reply ?? res.message ?? 'ok';
       setEntries((cur) => [
@@ -109,7 +109,7 @@ export function AppletConsole({
     <div>
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <div className="d-flex flex-wrap align-items-center gap-1">
-          <span className="small muted me-1">{t('applets.consoleQuick')}:</span>
+          <span className="small muted me-1">{t('extensions.consoleQuick')}:</span>
           {SAFE_CONSOLE_COMMANDS.map((cmd) => (
             <button
               key={cmd}
@@ -128,7 +128,7 @@ export function AppletConsole({
             className="btn btn-outline-secondary btn-sm py-0"
             onClick={() => setEntries([])}
           >
-            {t('applets.consoleClear')}
+            {t('extensions.consoleClear')}
           </button>
         )}
       </div>
@@ -145,7 +145,7 @@ export function AppletConsole({
           wordBreak: 'break-word',
         }}
       >
-        {!entries.length && <span className="muted">{t('applets.consoleHint')}</span>}
+        {!entries.length && <span className="muted">{t('extensions.consoleHint')}</span>}
         {entries.map((e) => (
           <div key={e.id} className="mb-2">
             <div>
@@ -161,7 +161,7 @@ export function AppletConsole({
         <input
           type="text"
           className="form-control mono"
-          placeholder={t('applets.consolePlaceholder')}
+          placeholder={t('extensions.consolePlaceholder')}
           value={line}
           disabled={disabled || busy}
           onChange={(e) => setLine(e.target.value)}
@@ -173,7 +173,7 @@ export function AppletConsole({
           disabled={disabled || busy || !line.trim()}
           onClick={() => void run(line)}
         >
-          {busy ? '…' : t('applets.consoleRun')}
+          {busy ? '…' : t('extensions.consoleRun')}
         </button>
       </div>
     </div>

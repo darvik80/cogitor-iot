@@ -1,32 +1,32 @@
 import { api } from '../../api/client';
 import {
-  APPLET_MAX_FILE_SIZE,
+  EXTENSION_MAX_FILE_SIZE,
   SOURCE_MAX_PUT_BYTES,
   crc32Hex,
   splitInstallChunks,
 } from './codec';
 
 export {
-  APPLET_CHUNK_SIZE,
-  APPLET_MAX_FILE_SIZE,
+  EXTENSION_CHUNK_SIZE,
+  EXTENSION_MAX_FILE_SIZE,
   SAFE_CONSOLE_COMMANDS,
   SOURCE_MAX_GET_BYTES,
   SOURCE_MAX_PUT_BYTES,
-  appletPropertiesToFormFields,
+  extensionPropertiesToFormFields,
   bytesToBase64,
   crc32,
   crc32Hex,
   findSourceEditorPanel,
-  inferAppletName,
-  initialAppletConfig,
-  isValidAppletName,
-  normalizeAppletState,
+  inferExtensionName,
+  initialExtensionConfig,
+  isValidExtensionName,
+  normalizeExtensionState,
   parseAutostart,
   splitInstallChunks,
   textToUtf8Bytes,
   utf8BytesToText,
 } from './codec';
-export type { AppletFormField, InstallChunk, SourceEditorPanel } from './codec';
+export type { ExtensionFormField, InstallChunk, SourceEditorPanel } from './codec';
 
 export type RPCCall = {
   status?: string;
@@ -35,29 +35,29 @@ export type RPCCall = {
   data_json?: string | null;
 };
 
-export type AppletRpcResult<T> = {
+export type ExtensionRpcResult<T> = {
   data: T;
   message: string;
   code: number;
 };
 
-export class AppletRpcError extends Error {
+export class ExtensionRpcError extends Error {
   readonly code: number;
   readonly rpcMessage: string;
 
   constructor(message: string, code: number, rpcMessage: string) {
     super(message);
-    this.name = 'AppletRpcError';
+    this.name = 'ExtensionRpcError';
     this.code = code;
     this.rpcMessage = rpcMessage;
   }
 }
 
-export async function appletRpc<T>(
+export async function extensionRpc<T>(
   deviceId: number,
   method: string,
   params: Record<string, unknown>,
-): Promise<AppletRpcResult<T>> {
+): Promise<ExtensionRpcResult<T>> {
   const call = await api<RPCCall>(`/devices/${deviceId}/rpc`, {
     method: 'POST',
     body: JSON.stringify({ method, params }),
@@ -66,7 +66,7 @@ export async function appletRpc<T>(
   const rpcMessage = call.message || call.status || 'failed';
   if (call.status !== 'ok') {
     const suffix = code !== 0 ? ` (code ${code})` : '';
-    throw new AppletRpcError(`${rpcMessage}${suffix}`, code, rpcMessage);
+    throw new ExtensionRpcError(`${rpcMessage}${suffix}`, code, rpcMessage);
   }
   const data = (call.data_json ? JSON.parse(call.data_json) : null) as T;
   return { data, message: rpcMessage, code };
@@ -81,16 +81,16 @@ export type InstallFileOptions = {
   onProgress: (sent: number, total: number) => void;
 };
 
-export async function installAppletFile(opts: InstallFileOptions): Promise<void> {
+export async function installExtensionFile(opts: InstallFileOptions): Promise<void> {
   const { deviceId, name, file, bytes, isCancelled, onProgress } = opts;
-  if (bytes.length < 1 || bytes.length > APPLET_MAX_FILE_SIZE) {
-    throw new Error(`File size must be between 1 and ${APPLET_MAX_FILE_SIZE} bytes`);
+  if (bytes.length < 1 || bytes.length > EXTENSION_MAX_FILE_SIZE) {
+    throw new Error(`File size must be between 1 and ${EXTENSION_MAX_FILE_SIZE} bytes`);
   }
 
   const chunks = splitInstallChunks(bytes);
   onProgress(0, chunks.length);
 
-  await appletRpc(deviceId, 'applet', {
+  await extensionRpc(deviceId, 'extension', {
     action: 'install-begin',
     name,
     file,
@@ -103,7 +103,7 @@ export async function installAppletFile(opts: InstallFileOptions): Promise<void>
       if (isCancelled()) {
         throw new Error('cancelled');
       }
-      await appletRpc(deviceId, 'applet', {
+      await extensionRpc(deviceId, 'extension', {
         action: 'install-chunk',
         seq: chunk.seq,
         crc32: chunk.crc32,
@@ -116,11 +116,11 @@ export async function installAppletFile(opts: InstallFileOptions): Promise<void>
       throw new Error('cancelled');
     }
 
-    await appletRpc(deviceId, 'applet', { action: 'install-end' });
+    await extensionRpc(deviceId, 'extension', { action: 'install-end' });
   } catch (err) {
     // Best-effort abort so the device does not wait 30s to clean up the temp file.
     try {
-      await appletRpc(deviceId, 'applet', { action: 'install-abort' });
+      await extensionRpc(deviceId, 'extension', { action: 'install-abort' });
     } catch {
       /* ignore abort errors */
     }
@@ -134,8 +134,8 @@ export type SourceGetResult = {
   crc32?: string;
 };
 
-export async function fetchAppletSource(deviceId: number, name: string): Promise<SourceGetResult> {
-  const res = await appletRpc<{ text?: string; size?: number; crc32?: string } | null>(deviceId, 'applet', {
+export async function fetchExtensionSource(deviceId: number, name: string): Promise<SourceGetResult> {
+  const res = await extensionRpc<{ text?: string; size?: number; crc32?: string } | null>(deviceId, 'extension', {
     action: 'source-get',
     name,
   });
@@ -157,7 +157,7 @@ export type PutSourceOptions = {
 };
 
 /** Upload script via source-begin/chunk/end (embed §5.10). Empty text is allowed (clears file). */
-export async function putAppletSource(opts: PutSourceOptions): Promise<void> {
+export async function putExtensionSource(opts: PutSourceOptions): Promise<void> {
   const { deviceId, name, text, isCancelled, onProgress } = opts;
   const bytes = new TextEncoder().encode(text);
   if (bytes.length > SOURCE_MAX_PUT_BYTES) {
@@ -167,7 +167,7 @@ export async function putAppletSource(opts: PutSourceOptions): Promise<void> {
   const chunks = splitInstallChunks(bytes);
   onProgress?.(0, Math.max(chunks.length, 1));
 
-  await appletRpc(deviceId, 'applet', {
+  await extensionRpc(deviceId, 'extension', {
     action: 'source-begin',
     name,
     size: bytes.length,
@@ -177,7 +177,7 @@ export async function putAppletSource(opts: PutSourceOptions): Promise<void> {
   try {
     for (const chunk of chunks) {
       if (isCancelled?.()) throw new Error('cancelled');
-      await appletRpc(deviceId, 'applet', {
+      await extensionRpc(deviceId, 'extension', {
         action: 'source-chunk',
         seq: chunk.seq,
         crc32: chunk.crc32,
@@ -188,10 +188,10 @@ export async function putAppletSource(opts: PutSourceOptions): Promise<void> {
     // Empty script: begin with size 0, then end (no chunks).
     if (!chunks.length) onProgress?.(1, 1);
     if (isCancelled?.()) throw new Error('cancelled');
-    await appletRpc(deviceId, 'applet', { action: 'source-end' });
+    await extensionRpc(deviceId, 'extension', { action: 'source-end' });
   } catch (err) {
     try {
-      await appletRpc(deviceId, 'applet', { action: 'source-abort' });
+      await extensionRpc(deviceId, 'extension', { action: 'source-abort' });
     } catch {
       /* ignore */
     }

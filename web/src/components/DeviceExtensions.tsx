@@ -5,32 +5,32 @@ import type { PluginFormField } from '../types';
 import { formatBytes } from '../utils/format';
 import { PluginForm } from './PluginForm';
 import { errorMsg, useToast } from './Toast';
-import { AppletConsole } from './applets/AppletConsole';
-import { AppletInstallModal } from './applets/AppletInstallModal';
-import { AppletSourceEditor } from './applets/AppletSourceEditor';
-import { appletRpc, parseAutostart } from './applets/protocol';
+import { ExtensionConsole } from './extensions/ExtensionConsole';
+import { ExtensionInstallModal } from './extensions/ExtensionInstallModal';
+import { ExtensionSourceEditor } from './extensions/ExtensionSourceEditor';
+import { extensionRpc, parseAutostart } from './extensions/protocol';
 import {
-  appletPropertiesToFormFields,
+  extensionPropertiesToFormFields,
   configFits,
   configSetRequest,
-  detectAppletProtocol,
+  detectExtensionProtocol,
   EMBED_CONFIG_MAX_BYTES,
   findSourceEditorPanel,
-  initialAppletConfig,
-  normalizeAppletState,
+  initialExtensionConfig,
+  normalizeExtensionState,
   normalizeReportedApps,
   STM32_CONFIG_MAX_BYTES,
   stm32ConfigSupported,
   transportState,
-} from './applets/codec';
+} from './extensions/codec';
 
-// Dynamic applets on the device. Console, install, list/start/stop and details are
+// Dynamic extensions on the device. Console, install, list/start/stop and details are
 // the same for every firmware. Protocol (stm32 vs embed) only changes which RPC
 // shape carries config/autostart; optional chrome (transport switch) appears when
-// the device reports those capabilities. Builtin applets stay in the image — no
+// the device reports those capabilities. Builtin extensions stay in the image — no
 // Create/Destroy/Update; Remove is for external only.
 
-type AppletListItem = {
+type ExtensionListItem = {
   name: string;
   state: string;
   ram: number;
@@ -39,7 +39,7 @@ type AppletListItem = {
   version?: string;
 };
 
-type AppletManifest = {
+type ExtensionManifest = {
   name: string;
   title?: string;
   version?: string;
@@ -54,7 +54,7 @@ type AppletManifest = {
   ui?: unknown;
 };
 
-type AppletInfo = {
+type ExtensionInfo = {
   name: string;
   kind?: string;
   state: string;
@@ -62,11 +62,11 @@ type AppletInfo = {
   refs: number;
   dependsOn?: string;
   softDepends?: string[];
-  manifest?: AppletManifest;
+  manifest?: ExtensionManifest;
   config?: Record<string, unknown>;
 };
 
-function resolveDependsOn(info: AppletInfo): string | undefined {
+function resolveDependsOn(info: ExtensionInfo): string | undefined {
   for (const raw of [info.dependsOn, info.manifest?.dependsOn]) {
     const v = typeof raw === 'string' ? raw.trim() : '';
     if (v) return v;
@@ -74,7 +74,7 @@ function resolveDependsOn(info: AppletInfo): string | undefined {
   return undefined;
 }
 
-function resolveSoftDepends(info: AppletInfo): string[] {
+function resolveSoftDepends(info: ExtensionInfo): string[] {
   const pick = (raw: unknown): string[] =>
     Array.isArray(raw)
       ? raw.filter((d): d is string => typeof d === 'string' && !!d.trim()).map((d) => d.trim())
@@ -107,7 +107,7 @@ type Row = {
 };
 type SubView = 'list' | 'console';
 
-export function DeviceApplets({
+export function DeviceExtensions({
   deviceId,
   online,
   reported,
@@ -122,12 +122,12 @@ export function DeviceApplets({
 }) {
   const t = useT();
   const toast = useToast();
-  const protocol = detectAppletProtocol(reported);
+  const protocol = detectExtensionProtocol(reported);
   const transport = transportState(reported);
   const reportedRows = normalizeReportedApps(reported?.apps);
 
   const [subView, setSubView] = useState<SubView>('list');
-  const [applets, setApplets] = useState<AppletListItem[] | null>(null);
+  const [extensions, setExtensions] = useState<ExtensionListItem[] | null>(null);
   const [versions, setVersions] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -142,8 +142,8 @@ export function DeviceApplets({
     if (!actionsEnabled) return;
     setLoading(true);
     try {
-      const res = await appletRpc<{ applets?: AppletListItem[] }>(deviceId, 'applet', { action: 'list' });
-      setApplets(Array.isArray(res.data?.applets) ? res.data.applets : []);
+      const res = await extensionRpc<{ extensions?: ExtensionListItem[] }>(deviceId, 'extension', { action: 'list' });
+      setExtensions(Array.isArray(res.data?.extensions) ? res.data.extensions : []);
       setError('');
     } catch (e) {
       setError(errorMsg(e));
@@ -158,9 +158,9 @@ export function DeviceApplets({
 
   // Read-only mode (offline or viewer role): show the last state the device reported.
   const rows: Row[] = actionsEnabled
-    ? (applets ?? []).map((a) => ({
+    ? (extensions ?? []).map((a) => ({
         name: a.name,
-        state: normalizeAppletState(a.state),
+        state: normalizeExtensionState(a.state),
         ram: a.ram,
         refs: a.refs,
         kind: a.kind,
@@ -176,17 +176,17 @@ export function DeviceApplets({
     setBusy(`${name}:${action}`);
     let scheduled = false;
     try {
-      const res = await appletRpc(deviceId, 'applet', { action, name });
+      const res = await extensionRpc(deviceId, 'extension', { action, name });
       if (res.message === 'scheduled') {
         scheduled = true;
-        toast.info(t('applets.scheduled', { name }));
+        toast.info(t('extensions.scheduled', { name }));
       }
     } catch (e) {
       toast.error(errorMsg(e));
     } finally {
       setBusy('');
       if (scheduled) {
-        // Transport applets (coap/mqtt) unload ~400ms after replying.
+        // Transport extensions (coap/mqtt) unload ~400ms after replying.
         window.setTimeout(() => void loadList(), 800);
       } else {
         await loadList();
@@ -195,17 +195,17 @@ export function DeviceApplets({
   };
 
   const switchTransport = async (to: string) => {
-    if (!window.confirm(t('applets.transportConfirm', { name: to }))) return;
+    if (!window.confirm(t('extensions.transportConfirm', { name: to }))) return;
     setBusy(`transport:${to}`);
     try {
-      await appletRpc(deviceId, 'applet', { action: 'transport.set', transport: to });
-      toast.info(t('applets.transportScheduled', { name: to }));
+      await extensionRpc(deviceId, 'extension', { action: 'transport.set', transport: to });
+      toast.info(t('extensions.transportScheduled', { name: to }));
       window.setTimeout(() => void loadList(), 5000);
     } catch (e) {
       const code = (e as { code?: number }).code;
       if (code === 408) {
         // Spec §6.2: a timeout does not mean failure; check the active transport later.
-        toast.info(t('applets.transport408'));
+        toast.info(t('extensions.transport408'));
         window.setTimeout(() => void loadList(), 60000);
       } else {
         toast.error(errorMsg(e));
@@ -217,9 +217,9 @@ export function DeviceApplets({
 
   // Stop/restart guards are capability-based, not firmware-family-based.
   const stopBlock = (r: Row): string => {
-    if (activeTransport && r.name === activeTransport) return t('applets.stopBlockedTransport');
-    if (r.name === 'iot') return t('applets.stopBlockedIot');
-    if ((r.refs ?? 0) > 0) return t('applets.stopBlockedRefs', { n: r.refs ?? 0 });
+    if (activeTransport && r.name === activeTransport) return t('extensions.stopBlockedTransport');
+    if (r.name === 'iot') return t('extensions.stopBlockedIot');
+    if ((r.refs ?? 0) > 0) return t('extensions.stopBlockedRefs', { n: r.refs ?? 0 });
     return '';
   };
 
@@ -245,29 +245,29 @@ export function DeviceApplets({
     );
 
     const buttons: ReactNode[] = [];
-    buttons.push(btn('btn-outline-secondary', !actionsEnabled || !!busy, () => setOpenName(r.name), t('applets.details'), 'details'));
+    buttons.push(btn('btn-outline-secondary', !actionsEnabled || !!busy, () => setOpenName(r.name), t('extensions.details'), 'details'));
 
-    // Transport applets are switched with transport.set, never stopped or started directly.
+    // Transport extensions are switched with transport.set, never stopped or started directly.
     if (isTransport) return buttons;
 
     if (r.state === 'missing') {
       // Builtin instances are always present in the image; Create is for external only.
-      if (!isBuiltin) buttons.push(btn('btn-outline-success', locked, () => void runAction(r.name, 'create'), t('applets.create'), 'create'));
+      if (!isBuiltin) buttons.push(btn('btn-outline-success', locked, () => void runAction(r.name, 'create'), t('extensions.create'), 'create'));
       return buttons;
     }
 
     if (!isRunning) {
       if (r.name !== 'iot' && !isBuiltin) {
-        buttons.push(btn('btn-outline-secondary', locked, () => setInstallTarget({ name: r.name, state: r.state }), t('applets.update'), 'update'));
+        buttons.push(btn('btn-outline-secondary', locked, () => setInstallTarget({ name: r.name, state: r.state }), t('extensions.update'), 'update'));
       }
-      buttons.push(btn('btn-outline-success', locked, () => void runAction(r.name, 'start'), busy === `${r.name}:start` ? '…' : t('applets.start'), 'start'));
+      buttons.push(btn('btn-outline-success', locked, () => void runAction(r.name, 'start'), busy === `${r.name}:start` ? '…' : t('extensions.start'), 'start'));
       return buttons;
     }
 
     buttons.push(
       <span key="stop" className="d-inline-block" title={stopReason || undefined}>
         <button type="button" className="btn btn-sm btn-outline-danger" disabled={stopDisabled} onClick={() => void runAction(r.name, 'stop')}>
-          {busy === `${r.name}:stop` ? '…' : t('applets.stop')}
+          {busy === `${r.name}:stop` ? '…' : t('extensions.stop')}
         </button>
       </span>,
     );
@@ -275,7 +275,7 @@ export function DeviceApplets({
     buttons.push(
       <span key="restart" className="d-inline-block" title={stopReason || undefined}>
         <button type="button" className="btn btn-sm btn-outline-primary" disabled={restartDisabled} onClick={() => void runAction(r.name, 'restart')}>
-          {busy === `${r.name}:restart` ? '…' : t('applets.restart')}
+          {busy === `${r.name}:restart` ? '…' : t('extensions.restart')}
         </button>
       </span>,
     );
@@ -292,21 +292,21 @@ export function DeviceApplets({
               className={`btn ${subView === 'list' ? 'btn-primary' : 'btn-outline-secondary'}`}
               onClick={() => setSubView('list')}
             >
-              {t('device.applets')}
+              {t('device.extensions')}
             </button>
             <button
               type="button"
               className={`btn ${subView === 'console' ? 'btn-primary' : 'btn-outline-secondary'}`}
               onClick={() => setSubView('console')}
             >
-              {t('applets.console')}
+              {t('extensions.console')}
             </button>
           </div>
         </div>
 
         <div className="d-flex flex-wrap align-items-center gap-3 small">
-          <span>{t('applets.summary', { running: running.length, total: rows.length })}</span>
-          <span className="mono">{t('applets.ram', { kb: (ramTotal / 1024).toFixed(1) })}</span>
+          <span>{t('extensions.summary', { running: running.length, total: rows.length })}</span>
+          <span className="mono">{t('extensions.ram', { kb: (ramTotal / 1024).toFixed(1) })}</span>
           {actionsEnabled && subView === 'list' && (
             <div className="d-flex gap-2">
               <button
@@ -315,7 +315,7 @@ export function DeviceApplets({
                 disabled={!!busy || !!installTarget}
                 onClick={() => setInstallTarget({})}
               >
-                {t('applets.installBtn')}
+                {t('extensions.installBtn')}
               </button>
               <button
                 type="button"
@@ -332,13 +332,13 @@ export function DeviceApplets({
 
       {!actionsEnabled && (
         <p className="small muted mb-2">
-          {online ? t('applets.viewerReadOnly') : `${t('applets.offlineReadOnly')} ${t('applets.lastSeen', { time: lastSeenText })}`}
+          {online ? t('extensions.viewerReadOnly') : `${t('extensions.offlineReadOnly')} ${t('extensions.lastSeen', { time: lastSeenText })}`}
         </p>
       )}
 
       {transport.available.length > 0 && (
         <div className="d-flex flex-wrap align-items-center gap-2 mb-3 small">
-          <span className="muted">{t('applets.transport')}:</span>
+          <span className="muted">{t('extensions.transport')}:</span>
           {transport.available.map((name) => (
             <button
               key={name}
@@ -348,30 +348,30 @@ export function DeviceApplets({
               onClick={() => void switchTransport(name)}
             >
               {name}
-              {name === activeTransport ? ` · ${t('applets.transportActive')}` : ''}
+              {name === activeTransport ? ` · ${t('extensions.transportActive')}` : ''}
             </button>
           ))}
         </div>
       )}
 
       {subView === 'console' ? (
-        <AppletConsole deviceId={deviceId} disabled={!actionsEnabled || !!installTarget} />
+        <ExtensionConsole deviceId={deviceId} disabled={!actionsEnabled || !!installTarget} />
       ) : (
         <>
           {error && <div className="alert alert-danger py-2 small">{error}</div>}
-          {loading && !applets && <p className="muted small">{t('common.loading')}</p>}
+          {loading && !extensions && <p className="muted small">{t('common.loading')}</p>}
 
           {!!rows.length && (
             <div className="table-responsive">
               <table className="table table-sm align-middle mb-0">
                 <thead>
                   <tr>
-                    <th>{t('applets.colName')}</th>
-                    <th>{t('applets.colKind')}</th>
-                    <th>{t('applets.colVersion')}</th>
-                    <th>{t('applets.colState')}</th>
-                    <th>{t('applets.colRam')}</th>
-                    <th>{t('applets.colRefs')}</th>
+                    <th>{t('extensions.colName')}</th>
+                    <th>{t('extensions.colKind')}</th>
+                    <th>{t('extensions.colVersion')}</th>
+                    <th>{t('extensions.colState')}</th>
+                    <th>{t('extensions.colRam')}</th>
+                    <th>{t('extensions.colRefs')}</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -398,25 +398,25 @@ export function DeviceApplets({
             </div>
           )}
 
-          {!rows.length && !loading && !error && <p className="muted small mb-0">{t('applets.empty')}</p>}
+          {!rows.length && !loading && !error && <p className="muted small mb-0">{t('extensions.empty')}</p>}
         </>
       )}
 
       {openName && (
-        <AppletDetails
+        <ExtensionDetails
           deviceId={deviceId}
           name={openName}
           protocol={protocol}
           canEdit={actionsEnabled}
           state={rows.find((r) => r.name === openName)?.state ?? 'stopped'}
-          onOpenApplet={setOpenName}
+          onOpenExtension={setOpenName}
           onChanged={loadList}
           onClose={() => setOpenName(null)}
         />
       )}
 
       {installTarget && (
-        <AppletInstallModal
+        <ExtensionInstallModal
           deviceId={deviceId}
           initialName={installTarget.name}
           existingState={installTarget.state}
@@ -431,13 +431,13 @@ export function DeviceApplets({
   );
 }
 
-function AppletDetails({
+function ExtensionDetails({
   deviceId,
   name,
   protocol,
   canEdit,
   state,
-  onOpenApplet,
+  onOpenExtension,
   onChanged,
   onClose,
 }: {
@@ -446,17 +446,17 @@ function AppletDetails({
   protocol: 'stm32' | 'embed';
   canEdit: boolean;
   state: string;
-  onOpenApplet: (name: string) => void;
+  onOpenExtension: (name: string) => void;
   onChanged: () => Promise<void>;
   onClose: () => void;
 }) {
   const t = useT();
   const toast = useToast();
   const platformTz = useAuth().settings?.timezone || 'UTC';
-  const [info, setInfo] = useState<AppletInfo | null>(null);
+  const [info, setInfo] = useState<ExtensionInfo | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [autostart, setAutostart] = useState<boolean | undefined>(undefined);
-  // undefined while loading; false when applet-config cannot store config (older STM32).
+  // undefined while loading; false when extension-config cannot store config (older STM32).
   const [configSupported, setConfigSupported] = useState<boolean | undefined>(undefined);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -465,18 +465,18 @@ function AppletDetails({
     let cancelled = false;
     (async () => {
       try {
-        const res = await appletRpc<AppletInfo | null>(deviceId, 'applet', { action: 'info', name });
+        const res = await extensionRpc<ExtensionInfo | null>(deviceId, 'extension', { action: 'info', name });
         const data = res.data;
-        if (!data) throw new Error('empty applet info');
+        if (!data) throw new Error('empty extension info');
         if (cancelled) return;
         setInfo(data);
         // Spec: config ?? default (including nested object field defaults).
-        setValues(initialAppletConfig(data.manifest?.properties, data.config));
+        setValues(initialExtensionConfig(data.manifest?.properties, data.config));
 
-        // Prefer applet-config when the firmware has it (autostart + STM32 config slot).
-        // Embed may reject the method; then config is saved via applet/config-set only.
+        // Prefer extension-config when the firmware has it (autostart + STM32 config slot).
+        // Embed may reject the method; then config is saved via extension/config-set only.
         try {
-          const cfgRes = await appletRpc<unknown>(deviceId, 'applet-config', { name, action: 'get' });
+          const cfgRes = await extensionRpc<unknown>(deviceId, 'extension-config', { name, action: 'get' });
           if (!cancelled) {
             setAutostart(parseAutostart(cfgRes.data, name));
             setConfigSupported(stm32ConfigSupported(cfgRes.data));
@@ -497,7 +497,7 @@ function AppletDetails({
   const dependsOn = info ? resolveDependsOn(info) : undefined;
   const softDepends = info ? resolveSoftDepends(info) : [];
   const formFields = useMemo(
-    () => appletPropertiesToFormFields(info?.manifest?.properties) as PluginFormField[],
+    () => extensionPropertiesToFormFields(info?.manifest?.properties) as PluginFormField[],
     [info?.manifest?.properties],
   );
   const editorPanel = useMemo(() => findSourceEditorPanel(info?.manifest), [info?.manifest]);
@@ -505,12 +505,12 @@ function AppletDetails({
   const canRemove = !isBuiltin && state !== 'running';
   const hasEditable = formFields.length > 0 || autostart !== undefined;
   const depChip = (name: string, cls: string) => (
-    <button key={name} type="button" className={`badge border-0 mono ${cls}`} onClick={() => onOpenApplet(name)}>
+    <button key={name} type="button" className={`badge border-0 mono ${cls}`} onClick={() => onOpenExtension(name)}>
       {name}
     </button>
   );
   // Older STM32 without a config object on get: show values, but do not allow edits.
-  // Embed saves via applet/config-set and does not depend on applet-config.
+  // Embed saves via extension/config-set and does not depend on extension-config.
   const configLocked = protocol === 'stm32' && configSupported !== true;
   const configMax = protocol === 'embed' ? EMBED_CONFIG_MAX_BYTES : STM32_CONFIG_MAX_BYTES;
 
@@ -524,12 +524,12 @@ function AppletDetails({
         if (v !== undefined && v !== null) config[f.key] = v;
       }
       if (!configFits(config, configMax)) {
-        toast.error(t('applets.configTooLarge', { max: configMax }));
+        toast.error(t('extensions.configTooLarge', { max: configMax }));
         return;
       }
       const req = configSetRequest(protocol, name, config, autostart);
-      await appletRpc(deviceId, req.method, req.params);
-      toast.success(t('applets.saved'));
+      await extensionRpc(deviceId, req.method, req.params);
+      toast.success(t('extensions.saved'));
       await onChanged();
     } catch (e) {
       toast.error(errorMsg(e));
@@ -540,10 +540,10 @@ function AppletDetails({
 
   const remove = async () => {
     if (isBuiltin) return;
-    if (!window.confirm(t('applets.confirmRemove', { name }))) return;
+    if (!window.confirm(t('extensions.confirmRemove', { name }))) return;
     setBusy(true);
     try {
-      await appletRpc(deviceId, 'applet', { action: 'remove', name });
+      await extensionRpc(deviceId, 'extension', { action: 'remove', name });
       await onChanged();
       onClose();
     } catch (e) {
@@ -571,14 +571,14 @@ function AppletDetails({
             {info && (
               <>
                 {configLocked && (
-                  <div className="alert alert-warning py-2 small">{t('applets.configUnsupported')}</div>
+                  <div className="alert alert-warning py-2 small">{t('extensions.configUnsupported')}</div>
                 )}
                 {info.manifest?.title && <div className="fw-semibold mb-1">{info.manifest.title}</div>}
                 {info.manifest?.description && <p className="small muted mb-3">{info.manifest.description}</p>}
 
                 <div className="row g-3 mb-3 small">
                   <div className="col-md-4">
-                    <div className="muted mb-1">{t('applets.exports')}</div>
+                    <div className="muted mb-1">{t('extensions.exports')}</div>
                     <div className="d-flex flex-wrap gap-1">
                       {(info.manifest?.exports ?? []).map((e) => (
                         <span key={e} className="badge text-bg-secondary mono">{e}</span>
@@ -587,13 +587,13 @@ function AppletDetails({
                     </div>
                   </div>
                   <div className="col-md-4">
-                    <div className="muted mb-1">{t('applets.dependsOn')}</div>
+                    <div className="muted mb-1">{t('extensions.dependsOn')}</div>
                     <div className="d-flex flex-wrap gap-1">
                       {dependsOn ? depChip(dependsOn, 'text-bg-warning text-dark') : <span className="muted">—</span>}
                     </div>
                   </div>
                   <div className="col-md-4">
-                    <div className="muted mb-1">{t('applets.softDepends')}</div>
+                    <div className="muted mb-1">{t('extensions.softDepends')}</div>
                     <div className="d-flex flex-wrap gap-1">
                       {softDepends.length
                         ? softDepends.map((d) => depChip(d, 'text-bg-info'))
@@ -601,12 +601,12 @@ function AppletDetails({
                     </div>
                   </div>
                   <div className="col-md-4">
-                    <div className="muted mb-1">{t('applets.colRefs')}</div>
+                    <div className="muted mb-1">{t('extensions.colRefs')}</div>
                     <span className="mono">{info.refs ?? 0}</span>
                   </div>
                   {info.manifest?.lang && (
                     <div className="col-md-4">
-                      <div className="muted mb-1">{t('applets.lang')}</div>
+                      <div className="muted mb-1">{t('extensions.lang')}</div>
                       <span className="mono">
                         {info.manifest.lang}
                         {info.manifest.abi !== undefined ? ` · ABI ${info.manifest.abi}` : ''}
@@ -615,10 +615,10 @@ function AppletDetails({
                   )}
                   {autostart !== undefined && (
                     <div className="col-md-4">
-                      <div className="muted mb-1">{t('applets.autostart')}</div>
+                      <div className="muted mb-1">{t('extensions.autostart')}</div>
                       <div className="form-check form-switch">
                         <input
-                          id="applet-autostart-toggle"
+                          id="extension-autostart-toggle"
                           className="form-check-input"
                           type="checkbox"
                           role="switch"
@@ -626,16 +626,16 @@ function AppletDetails({
                           disabled={!canEdit || busy || configLocked}
                           onChange={(e) => setAutostart(e.target.checked)}
                         />
-                        <label className="form-check-label small" htmlFor="applet-autostart-toggle">
-                          {autostart ? t('applets.autostartOn') : t('applets.autostartOff')}
+                        <label className="form-check-label small" htmlFor="extension-autostart-toggle">
+                          {autostart ? t('extensions.autostartOn') : t('extensions.autostartOff')}
                         </label>
                       </div>
                     </div>
                   )}
                 </div>
 
-                <h3 className="h6 text-uppercase muted">{t('applets.properties')}</h3>
-                {!formFields.length && <p className="small muted mb-0">{t('applets.noProperties')}</p>}
+                <h3 className="h6 text-uppercase muted">{t('extensions.properties')}</h3>
+                {!formFields.length && <p className="small muted mb-0">{t('extensions.noProperties')}</p>}
                 {!!formFields.length && (
                   <fieldset disabled={!canEdit || busy || configLocked} className="border-0 p-0 m-0">
                     <PluginForm
@@ -644,15 +644,15 @@ function AppletDetails({
                       onChange={setValues}
                       root={values}
                       platformTz={platformTz}
-                      idPrefix={`applet-${name}`}
+                      idPrefix={`extension-${name}`}
                     />
                   </fieldset>
                 )}
 
                 {editorPanel && (
-                  <AppletSourceEditor
+                  <ExtensionSourceEditor
                     deviceId={deviceId}
-                    appletName={name}
+                    extensionName={name}
                     panel={editorPanel}
                     canEdit={canEdit && !busy}
                   />
@@ -663,9 +663,9 @@ function AppletDetails({
           <div className="modal-footer justify-content-between">
             <span>
               {!isBuiltin && (
-                <span className="d-inline-block" title={state === 'running' ? t('applets.removeNeedsStopped') : undefined}>
+                <span className="d-inline-block" title={state === 'running' ? t('extensions.removeNeedsStopped') : undefined}>
                   <button type="button" className="btn btn-outline-danger btn-sm" disabled={!canEdit || !canRemove || busy || !info} onClick={() => void remove()}>
-                    {t('applets.remove')}
+                    {t('extensions.remove')}
                   </button>
                 </span>
               )}

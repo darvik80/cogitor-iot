@@ -343,23 +343,23 @@ export function DocsPage() {
       ),
     },
     {
-      id: 'applets',
-      title: t('docs.applets.title'),
+      id: 'extensions',
+      title: t('docs.extensions.title'),
       icon: '🧩',
       content: (
         <>
-          <p>{t('docs.applets.intro')}</p>
-          <h4>{t('docs.applets.when')}</h4>
-          <p>{t('docs.applets.whenDescription')}</p>
-          <h4>{t('docs.applets.ui')}</h4>
+          <p>{t('docs.extensions.intro')}</p>
+          <h4>{t('docs.extensions.when')}</h4>
+          <p>{t('docs.extensions.whenDescription')}</p>
+          <h4>{t('docs.extensions.ui')}</h4>
           <ul>
-            <li><strong>{t('docs.applets.list')}</strong> — {t('docs.applets.listDescription')}</li>
-            <li><strong>{t('docs.applets.console')}</strong> — {t('docs.applets.consoleDescription')}</li>
-            <li><strong>{t('docs.applets.install')}</strong> — {t('docs.applets.installDescription')}</li>
-            <li><strong>{t('docs.applets.details')}</strong> — {t('docs.applets.detailsDescription')}</li>
-            <li><strong>{t('docs.applets.editor')}</strong> — {t('docs.applets.editorDescription')}</li>
+            <li><strong>{t('docs.extensions.list')}</strong> — {t('docs.extensions.listDescription')}</li>
+            <li><strong>{t('docs.extensions.console')}</strong> — {t('docs.extensions.consoleDescription')}</li>
+            <li><strong>{t('docs.extensions.install')}</strong> — {t('docs.extensions.installDescription')}</li>
+            <li><strong>{t('docs.extensions.details')}</strong> — {t('docs.extensions.detailsDescription')}</li>
+            <li><strong>{t('docs.extensions.editor')}</strong> — {t('docs.extensions.editorDescription')}</li>
           </ul>
-          <p>{t('docs.applets.protocol')}</p>
+          <p>{t('docs.extensions.protocol')}</p>
         </>
       ),
     },

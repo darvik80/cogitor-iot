@@ -99,7 +99,7 @@ ACL для `short`:
 
 **Reported ↑** (`v1/me/a`) — плоский объект, слияние по ключам:
 ```json
-{"firmwareVersion": "1.2.3", "features": ["applets"], "rssi": -61}
+{"firmwareVersion": "1.2.3", "features": ["extensions"], "rssi": -61}
 ```
 Строковый `firmwareVersion` обновляет поле `fw_version` устройства.
 
@@ -226,37 +226,39 @@ ACL для `short`:
 
 ---
 
-## 7. Апплеты (RPC и UART)
+## 7. Расширения (RPC и UART)
 
-Апплеты управляются обычными RPC (`r/req` → `r/res`, `code: 0`, таймаут 30 с) и консолью `cmd` в дашборде для любого семейства устройств. Для embed `lua` в Details показывается редактор исходника, если в `manifest.ui` есть panel `editor` (или `lang=lua`), через `source-*` (put ≤ 16 КиБ, get ≤ 12 КиБ).
+Расширения управляются обычными RPC (`r/req` → `r/res`, `code: 0`, таймаут 30 с) и консолью `cmd` в дашборде для любого семейства устройств. Для embed `lua` в Details показывается редактор исходника, если в `manifest.ui` есть panel `editor` (или `lang=lua`), через `source-*` (put ≤ 16 КиБ, get ≤ 12 КиБ).
+
+Эти имена заменили `applets`, `applet` и `applet-config` из 1.12.x: прошивка, которая по-прежнему сообщает `features: ["applets"]`, не покажет вкадку и ничего не ответит — платформа отправляет только новые имена методов.
 
 | Reported-ключ | Значение |
 |---|---|
-| `features` | `applets` — вкладка «Апплеты» |
+| `features` | `extensions` — вкладка «Расширения» |
 | `transport` | `{"active": "mqtt", "available": ["mqtt", "coap"]}`; наличие объекта = семейство embed (ESP32), иначе STM32 |
 | `apps` | STM32: `{"name": "state"}`; embed: `{"name": {"kind", "state", "ram", "version"}}` |
 
 | Метод / `action` | Params | Назначение |
 |---|---|---|
-| `applet` / `list` | — | `data.applets`: `[{name, state, ram, refs, kind, version}]` |
-| `applet` / `start`, `stop`, `restart` | `name` | Управление; `message: "scheduled"` — действие отложено |
-| `applet` / `create`, `destroy` | `name` | Builtin-апплеты embed |
-| `applet` / `remove` | `name` | Удаление |
-| `applet` / `info` | `name` | Манифест и метаданные |
-| `applet` / `transport.set` | `transport` | Смена транспорта (embed); `408` не означает ошибку |
-| `applet` / `config-set` | `name`, `config` | Конфиг embed, JSON ≤ 2048 байт |
-| `applet` / `install-begin` | `name`, `file` (`app`|`json`), `size`, `crc32` | Начало установки, файл ≤ 65536 байт |
-| `applet` / `install-chunk` | `seq`, `crc32`, `data` | base64, ≤ 192 байт до кодирования (STM32) |
-| `applet` / `install-end`, `install-abort` | — | Завершение / отмена установки |
-| `applet` / `source-get` | `name` | Исходник Lua; ответ `data.text` (≤ 12 КиБ) |
-| `applet` / `source-begin` | `name`, `size`, `crc32` | Начало загрузки скрипта (≤ 16 КиБ) |
-| `applet` / `source-chunk` | `seq`, `crc32`, `data` | base64, ≤ 192 байт до кодирования |
-| `applet` / `source-end`, `source-abort` | — | Завершение / отмена загрузки скрипта |
-| `applet-config` / `get` | `name` | STM32; сохранение в UI доступно, только если в ответе есть объект `config` |
-| `applet-config` / `set` | `name`, `config`, `autostart?` | STM32, JSON ≤ 127 байт |
+| `extension` / `list` | — | `data.extensions`: `[{name, state, ram, refs, kind, version}]` |
+| `extension` / `start`, `stop`, `restart` | `name` | Управление; `message: "scheduled"` — действие отложено |
+| `extension` / `create`, `destroy` | `name` | Builtin-расширения embed |
+| `extension` / `remove` | `name` | Удаление |
+| `extension` / `info` | `name` | Манифест и метаданные |
+| `extension` / `transport.set` | `transport` | Смена транспорта (embed); `408` не означает ошибку |
+| `extension` / `config-set` | `name`, `config` | Конфиг embed, JSON ≤ 2048 байт |
+| `extension` / `install-begin` | `name`, `file` (`app`|`json`), `size`, `crc32` | Начало установки, файл ≤ 65536 байт |
+| `extension` / `install-chunk` | `seq`, `crc32`, `data` | base64, ≤ 192 байт до кодирования (STM32) |
+| `extension` / `install-end`, `install-abort` | — | Завершение / отмена установки |
+| `extension` / `source-get` | `name` | Исходник Lua; ответ `data.text` (≤ 12 КиБ) |
+| `extension` / `source-begin` | `name`, `size`, `crc32` | Начало загрузки скрипта (≤ 16 КиБ) |
+| `extension` / `source-chunk` | `seq`, `crc32`, `data` | base64, ≤ 192 байт до кодирования |
+| `extension` / `source-end`, `source-abort` | — | Завершение / отмена загрузки скрипта |
+| `extension-config` / `get` | `name` | STM32; сохранение в UI доступно, только если в ответе есть объект `config` |
+| `extension-config` / `set` | `name`, `config`, `autostart?` | STM32, JSON ≤ 127 байт |
 | `cmd` | `line` | Консоль; ответ `data.text`. UI шлёт только `PING`, `APPS`, `LS flash`, `LS flash apps`, `LS sd`, `BOOT` |
 
-CRC-32 — IEEE 802.3, 8 hex-символов. Имя апплета: `^[a-z0-9_-]{1,15}$`, не `iot`.
+CRC-32 — IEEE 802.3, 8 hex-символов. Имя расширения: `^[a-z0-9_-]{1,15}$`, не `iot`.
 
 ## 8. Шина правил — не для устройств
 

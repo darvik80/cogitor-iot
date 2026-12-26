@@ -99,7 +99,7 @@ Value types: number → `value_num`, bool → `value_bool`, string → `value_te
 
 **Reported ↑** (`v1/me/a`): flat object, merged per key:
 ```json
-{"firmwareVersion": "1.2.3", "features": ["applets"], "rssi": -61}
+{"firmwareVersion": "1.2.3", "features": ["extensions"], "rssi": -61}
 ```
 A string `firmwareVersion` updates the device's `fw_version`.
 
@@ -226,37 +226,39 @@ Not available over CoAP: attribute request (`a/req`, reported cannot be read bac
 
 ---
 
-## 7. Applets (RPC and UART)
+## 7. Extensions (RPC and UART)
 
-Applets are driven by ordinary RPC (`r/req` → `r/res`, `code: 0`, 30 s timeout) and by the `cmd` console in the dashboard for every device family. For embed `lua`, Details shows a source editor when `manifest.ui` has panel `editor` (or `lang=lua`) and uses `source-*` (put ≤ 16 KiB, get ≤ 12 KiB).
+Extensions are driven by ordinary RPC (`r/req` → `r/res`, `code: 0`, 30 s timeout) and by the `cmd` console in the dashboard for every device family. For embed `lua`, Details shows a source editor when `manifest.ui` has panel `editor` (or `lang=lua`) and uses `source-*` (put ≤ 16 KiB, get ≤ 12 KiB).
+
+These names replaced `applets`, `applet` and `applet-config` shipped in 1.12.x: firmware that still reports `features: ["applets"]` gets no Extensions tab and answers nothing, because the platform sends the renamed methods only.
 
 | Reported key | Meaning |
 |---|---|
-| `features` | `applets` shows the Applets tab |
+| `features` | `extensions` shows the Extensions tab |
 | `transport` | `{"active": "mqtt", "available": ["mqtt", "coap"]}`; its presence marks the embed family (ESP32), otherwise STM32 |
 | `apps` | STM32: `{"name": "state"}`; embed: `{"name": {"kind", "state", "ram", "version"}}` |
 
 | Method / `action` | Params | Purpose |
 |---|---|---|
-| `applet` / `list` | — | `data.applets`: `[{name, state, ram, refs, kind, version}]` |
-| `applet` / `start`, `stop`, `restart` | `name` | Control; `message: "scheduled"` means deferred |
-| `applet` / `create`, `destroy` | `name` | embed builtin applets |
-| `applet` / `remove` | `name` | Remove |
-| `applet` / `info` | `name` | Manifest and metadata |
-| `applet` / `transport.set` | `transport` | Switch transport (embed); `408` does not mean failure |
-| `applet` / `config-set` | `name`, `config` | embed config, JSON ≤ 2048 bytes |
-| `applet` / `install-begin` | `name`, `file` (`app`\|`json`), `size`, `crc32` | Start install, file ≤ 65536 bytes |
-| `applet` / `install-chunk` | `seq`, `crc32`, `data` | base64, ≤ 192 bytes before encoding (STM32) |
-| `applet` / `install-end`, `install-abort` | — | Finish / abort install |
-| `applet` / `source-get` | `name` | Lua source; reply `data.text` (≤ 12 KiB) |
-| `applet` / `source-begin` | `name`, `size`, `crc32` | Start script upload (≤ 16 KiB) |
-| `applet` / `source-chunk` | `seq`, `crc32`, `data` | base64, ≤ 192 bytes before encoding |
-| `applet` / `source-end`, `source-abort` | — | Finish / abort script upload |
-| `applet-config` / `get` | `name` | STM32; the UI allows saving only when the reply has a `config` object |
-| `applet-config` / `set` | `name`, `config`, `autostart?` | STM32, JSON ≤ 127 bytes |
+| `extension` / `list` | — | `data.extensions`: `[{name, state, ram, refs, kind, version}]` |
+| `extension` / `start`, `stop`, `restart` | `name` | Control; `message: "scheduled"` means deferred |
+| `extension` / `create`, `destroy` | `name` | embed builtin extensions |
+| `extension` / `remove` | `name` | Remove |
+| `extension` / `info` | `name` | Manifest and metadata |
+| `extension` / `transport.set` | `transport` | Switch transport (embed); `408` does not mean failure |
+| `extension` / `config-set` | `name`, `config` | embed config, JSON ≤ 2048 bytes |
+| `extension` / `install-begin` | `name`, `file` (`app`\|`json`), `size`, `crc32` | Start install, file ≤ 65536 bytes |
+| `extension` / `install-chunk` | `seq`, `crc32`, `data` | base64, ≤ 192 bytes before encoding (STM32) |
+| `extension` / `install-end`, `install-abort` | — | Finish / abort install |
+| `extension` / `source-get` | `name` | Lua source; reply `data.text` (≤ 12 KiB) |
+| `extension` / `source-begin` | `name`, `size`, `crc32` | Start script upload (≤ 16 KiB) |
+| `extension` / `source-chunk` | `seq`, `crc32`, `data` | base64, ≤ 192 bytes before encoding |
+| `extension` / `source-end`, `source-abort` | — | Finish / abort script upload |
+| `extension-config` / `get` | `name` | STM32; the UI allows saving only when the reply has a `config` object |
+| `extension-config` / `set` | `name`, `config`, `autostart?` | STM32, JSON ≤ 127 bytes |
 | `cmd` | `line` | Console; reply `data.text`. The UI sends only `PING`, `APPS`, `LS flash`, `LS flash apps`, `LS sd`, `BOOT` |
 
-CRC-32 is IEEE 802.3, 8 hex characters. Applet name: `^[a-z0-9_-]{1,15}$`, not `iot`.
+CRC-32 is IEEE 802.3, 8 hex characters. Extension name: `^[a-z0-9_-]{1,15}$`, not `iot`.
 
 ---
 

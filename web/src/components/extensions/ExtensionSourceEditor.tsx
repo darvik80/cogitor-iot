@@ -4,19 +4,19 @@ import { formatBytes } from '../../utils/format';
 import { errorMsg, useToast } from '../Toast';
 import {
   SOURCE_MAX_PUT_BYTES,
-  fetchAppletSource,
-  putAppletSource,
+  fetchExtensionSource,
+  putExtensionSource,
   type SourceEditorPanel,
 } from './protocol';
 
-export function AppletSourceEditor({
+export function ExtensionSourceEditor({
   deviceId,
-  appletName,
+  extensionName,
   panel,
   canEdit,
 }: {
   deviceId: number;
-  appletName: string;
+  extensionName: string;
   panel: SourceEditorPanel;
   canEdit: boolean;
 }) {
@@ -38,7 +38,7 @@ export function AppletSourceEditor({
     setLoading(true);
     setError('');
     try {
-      const src = await fetchAppletSource(deviceId, appletName);
+      const src = await fetchExtensionSource(deviceId, extensionName);
       setText(src.text);
       setBaseline(src.text);
     } catch (e) {
@@ -52,7 +52,7 @@ export function AppletSourceEditor({
     let live = true;
     setLoading(true);
     setError('');
-    fetchAppletSource(deviceId, appletName)
+    fetchExtensionSource(deviceId, extensionName)
       .then((src) => {
         if (!live) return;
         setText(src.text);
@@ -67,7 +67,7 @@ export function AppletSourceEditor({
     return () => {
       live = false;
     };
-  }, [deviceId, appletName]);
+  }, [deviceId, extensionName]);
 
   const save = async () => {
     if (!canEdit || saving || tooLarge) return;
@@ -76,15 +76,15 @@ export function AppletSourceEditor({
     setError('');
     setProgress({ sent: 0, total: 1 });
     try {
-      await putAppletSource({
+      await putExtensionSource({
         deviceId,
-        name: appletName,
+        name: extensionName,
         text,
         isCancelled: () => cancelledRef.current,
         onProgress: (sent, total) => setProgress({ sent, total }),
       });
       setBaseline(text);
-      toast.success(t('applets.editorSaved'));
+      toast.success(t('extensions.editorSaved'));
       await load();
     } catch (e) {
       if (errorMsg(e) !== 'cancelled') {
@@ -103,7 +103,7 @@ export function AppletSourceEditor({
     <div className="mt-3">
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <h3 className="h6 text-uppercase muted mb-0">
-          {t('applets.editor')} · <span className="mono normal-case">{title}</span>
+          {t('extensions.editor')} · <span className="mono normal-case">{title}</span>
           {panel.lang ? <span className="badge text-bg-light text-dark ms-2 normal-case">{panel.lang}</span> : null}
         </h3>
         <div className="d-flex flex-wrap gap-2 align-items-center">
@@ -116,7 +116,7 @@ export function AppletSourceEditor({
             disabled={loading || saving}
             onClick={() => void load()}
           >
-            {t('applets.editorReload')}
+            {t('extensions.editorReload')}
           </button>
           <button
             type="button"
@@ -124,16 +124,16 @@ export function AppletSourceEditor({
             disabled={!canEdit || loading || saving || !dirty || tooLarge}
             onClick={() => void save()}
           >
-            {saving ? '…' : t('applets.editorSave')}
+            {saving ? '…' : t('extensions.editorSave')}
           </button>
         </div>
       </div>
 
       {error && <div className="alert alert-danger py-2 small">{error}</div>}
-      {tooLarge && <div className="alert alert-warning py-2 small">{t('applets.editorTooLarge', { max: formatBytes(SOURCE_MAX_PUT_BYTES) })}</div>}
+      {tooLarge && <div className="alert alert-warning py-2 small">{t('extensions.editorTooLarge', { max: formatBytes(SOURCE_MAX_PUT_BYTES) })}</div>}
       {progress && (
         <div className="small muted mb-2">
-          {t('applets.editorUploading', { sent: progress.sent, total: progress.total })}
+          {t('extensions.editorUploading', { sent: progress.sent, total: progress.total })}
         </div>
       )}
       {loading ? (
@@ -146,10 +146,10 @@ export function AppletSourceEditor({
           value={text}
           disabled={!canEdit || saving}
           onChange={(e) => setText(e.target.value)}
-          placeholder={t('applets.editorPlaceholder')}
+          placeholder={t('extensions.editorPlaceholder')}
         />
       )}
-      <p className="small muted mt-2 mb-0">{t('applets.editorHint')}</p>
+      <p className="small muted mt-2 mb-0">{t('extensions.editorHint')}</p>
     </div>
   );
 }
