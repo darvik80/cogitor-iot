@@ -205,13 +205,23 @@ jobs:
           BASE: ${{ env.GITEA_URL }}/api/packages/${{ env.PRODUCTS_OWNER }}/generic/${{ env.PRODUCTS_REPO }}
         run: |
           test -n "$TOKEN" || { echo "missing secret DEB_GITEA_TOKEN"; exit 1; }
-          curl -k -sSfL -H "Authorization: token ${TOKEN}" -o "$DEB" "${BASE}/${VERSION}/${DEB}"
+          # --fail is not enough evidence on its own: Gitea answers some package
+          # routes with a redirect that lands on a 200 HTML page, so curl reports
+          # success and hands back a body that is not the package. Record what the
+          # registry actually answered before trusting the file.
+          ANSWER="$(curl -k -sS -L -H "Authorization: token ${TOKEN}" \
+            -o "$DEB" -w '%{http_code} %{content_type} %{size_download}' \
+            "${BASE}/${VERSION}/${DEB}")" || { echo "download failed: ${ANSWER}" >&2; exit 1; }
+          echo "registry answered: ${ANSWER}"
+          ls -lh "$DEB"
           # A truncated upload or a renamed artifact would install nothing, or
           # the wrong thing: read the package metadata before touching the host.
           dpkg-deb --info "$DEB" | grep -q "^Package: cogitor-iot$" || {
-            echo "$DEB is not a cogitor-iot debian archive" >&2; exit 1
+            echo "$DEB is not a cogitor-iot debian archive" >&2
+            head -c 240 "$DEB" >&2
+            echo >&2
+            exit 1
           }
-          ls -lh "$DEB"
 
       - name: Install SSH key
         env:
