@@ -281,6 +281,8 @@ func (s *Server) Router() http.Handler {
 		return mcpbridge.NewServer(local)
 	}, &mcp.StreamableHTTPOptions{
 		Stateless: true,
+		// Uploads base64-encode a firmware image; the SDK default of 4MB is too small.
+		MaxRequestBodyBytes: mcpbridge.MaxRequestBodyBytes,
 		// Behind a reverse proxy requests arrive from localhost with the public Host;
 		// the endpoint requires a token, which a DNS-rebinding page cannot supply.
 		DisableLocalhostProtection: true,

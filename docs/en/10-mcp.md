@@ -46,6 +46,10 @@ LLM → MCP tool call → platform → MQTT downlink → device
 | `update_device` | Partial update: name, description, tags, topic style, alink secret, auto OTA. Omitted fields keep their value |
 | `set_device_enabled` | Enable or disable a device |
 | `rotate_device_token` | Issue new credentials and revoke the old ones (shown once), including a fresh `dtls` block |
+| `register_firmware` | Register a firmware image for a product by download `url` (`version`; optional `module`, `size`, `sha256`, `sign_method`, `sign`). Re-registering the same version updates the entry |
+| `upload_firmware` | Upload a firmware image to platform storage (`product_id`, `version`, `content_base64` — the file bytes base64-encoded, max 32MB decoded) and register it. The platform computes the SHA-256 and serves the file to devices |
+| `notify_firmware` | Start OTA jobs for a firmware (`firmware_id`) on every enabled device of its product, or on one device (`id` or `product_id`+`device_id`). Disabled devices and devices already on the version are skipped unless `force` is true |
+| `delete_firmware` | Delete a firmware image and its OTA jobs |
 | `start_ota` | Start an OTA job with a registered firmware (`firmware_id`, optional `force`). Waits as pending while the device is offline |
 | `cancel_ota` | Cancel the active OTA job of a device (optional `module`, `reason`) |
 | `delete_device` | Delete a device and its history (irreversible) |
@@ -150,6 +154,15 @@ Platform publishes MQTT downlink RPC. Device ACKs and restarts.
 Example LLM prompt:
 
 > Reboot device esp32-cam / cam-001 with 500ms delay using Cogitor IoT MCP tools.
+
+## Example: firmware update
+
+1. Register the image:
+   - `upload_firmware` with `product_id`, `version` and the file bytes base64-encoded in `content_base64` (up to 32MB; whitespace and missing padding are tolerated), or
+   - `register_firmware` with `product_id`, `version` and a download `url`.
+   Both return the firmware `id`.
+2. Roll out with `notify_firmware` and that `firmware_id`: every enabled device of the product gets a job, and devices already on the version are skipped unless `force: true`. Pass a device (`id` or `product_id`+`device_id`) to target a single one. The result reports `started`, `skipped`, `failed` and the created jobs.
+3. Follow progress with `list_ota_jobs`, cancel an active job with `cancel_ota`, and remove an image with `delete_firmware` (deletes its OTA jobs too).
 
 ## Deploy
 

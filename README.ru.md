@@ -406,8 +406,10 @@ platform/v1/commands/{account_slug}/{product_id}/{device_id}/ota
 | `get_telemetry` | Последние сэмплы телеметрии |
 | `get_attributes` | Reported + desired атрибуты |
 | `set_desired_attributes` | Отправка desired-атрибутов |
+| `list_firmware` / `register_firmware` / `upload_firmware` / `delete_firmware` | Каталог прошивок: список, регистрация по URL, загрузка (base64, до 32MB), удаление |
+| `start_ota` / `notify_firmware` / `cancel_ota` / `list_ota_jobs` | OTA: запуск задачи, раскатка на продукт или одно устройство, отмена, прогресс |
 
-Операции записи (`invoke_rpc`, `reboot_device`, `set_desired_attributes`) требуют роли **operator** или **admin**.
+Операции записи (RPC, desired-атрибуты, изменения устройств/продуктов/прошивок, OTA-задачи) требуют роли **operator** или **admin**.
 
 > MCP-инструменты ограничены активным аккаунтом токена (членство и статус аккаунта проверяются на каждый запрос); инструменты записи требуют роль `operator` или `admin` в этом аккаунте.
 

@@ -1,9 +1,11 @@
 package mcpbridge
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"cogitor-iot-platform/internal/auth"
 	"cogitor-iot-platform/internal/models"
@@ -104,6 +106,70 @@ func (l *Local) ListFirmware(_ context.Context, productID string) (any, error) {
 		return nil, err
 	}
 	return list, nil
+}
+
+func (l *Local) RegisterFirmware(_ context.Context, in services.FirmwareInput) (any, error) {
+	if err := l.requireWrite(); err != nil {
+		return nil, err
+	}
+	fw, err := l.Plat.RegisterFirmware(l.AccountID, in)
+	if err != nil {
+		return nil, err
+	}
+	l.audit("create", "firmware", strconv.FormatInt(fw.ID, 10), map[string]any{
+		"product_id": fw.ProductID, "module": fw.Module, "version": fw.Version, "url": fw.URL,
+	})
+	return fw, nil
+}
+
+func (l *Local) UploadFirmware(_ context.Context, in services.FirmwareInput, content []byte) (any, error) {
+	if err := l.requireWrite(); err != nil {
+		return nil, err
+	}
+	fw, err := l.Plat.StoreFirmwareFile(l.AccountID, in, bytes.NewReader(content))
+	if err != nil {
+		return nil, err
+	}
+	l.audit("create", "firmware", strconv.FormatInt(fw.ID, 10), map[string]any{
+		"product_id": fw.ProductID, "module": fw.Module, "version": fw.Version, "size": fw.Size, "hosted": true,
+	})
+	return fw, nil
+}
+
+func (l *Local) DeleteFirmware(_ context.Context, id int64) error {
+	if err := l.requireWrite(); err != nil {
+		return err
+	}
+	if !l.Plat.FirmwareInAccount(l.AccountID, id) {
+		return errNotFound
+	}
+	if err := l.Plat.DeleteFirmware(id); err != nil {
+		return err
+	}
+	l.audit("delete", "firmware", strconv.FormatInt(id, 10), map[string]any{"id": id})
+	return nil
+}
+
+func (l *Local) NotifyFirmware(_ context.Context, firmwareID, devicePK int64, force bool) (any, error) {
+	if err := l.requireWrite(); err != nil {
+		return nil, err
+	}
+	if !l.Plat.FirmwareInAccount(l.AccountID, firmwareID) {
+		return nil, errNotFound
+	}
+	if devicePK > 0 {
+		if _, err := l.device(devicePK); err != nil {
+			return nil, err
+		}
+	}
+	res, err := l.Plat.NotifyFirmware(firmwareID, devicePK, force)
+	if err != nil {
+		return nil, err
+	}
+	l.audit("ota_notify", "firmware", strconv.FormatInt(firmwareID, 10), map[string]any{
+		"device_pk": devicePK, "force": force, "started": res.Started, "skipped": res.Skipped, "failed": res.Failed,
+	})
+	return res, nil
 }
 
 func (l *Local) StartOTA(_ context.Context, devicePK, firmwareID int64, force bool) (any, error) {

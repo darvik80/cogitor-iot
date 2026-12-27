@@ -461,8 +461,10 @@ The platform exposes an **MCP (Model Context Protocol)** endpoint at `/mcp`. Any
 | `get_telemetry` | Latest telemetry samples |
 | `get_attributes` | Reported + desired attributes |
 | `set_desired_attributes` | Push desired attributes |
+| `list_firmware` / `register_firmware` / `upload_firmware` / `delete_firmware` | Firmware catalog: list, register by URL, upload (base64, max 32MB), delete |
+| `start_ota` / `notify_firmware` / `cancel_ota` / `list_ota_jobs` | OTA: start a job, roll out to a product or one device, cancel, follow progress |
 
-Write operations (`invoke_rpc`, `reboot_device`, `set_desired_attributes`) require **operator** or **admin** role.
+Write operations (RPC, attribute pushes, device/product/firmware changes, OTA jobs) require **operator** or **admin** role.
 
 > MCP tools are scoped to the token's active account (membership and account status are checked on every request); write tools require the `operator` or `admin` role in that account.
 

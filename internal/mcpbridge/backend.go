@@ -45,6 +45,11 @@ type Backend interface {
 	ListLogs(ctx context.Context, devicePK int64, level string, limit int) (any, error)
 
 	ListFirmware(ctx context.Context, productID string) (any, error)
+	RegisterFirmware(ctx context.Context, in services.FirmwareInput) (any, error)
+	UploadFirmware(ctx context.Context, in services.FirmwareInput, content []byte) (any, error)
+	DeleteFirmware(ctx context.Context, id int64) error
+	// NotifyFirmware takes devicePK 0 for every device of the firmware's product.
+	NotifyFirmware(ctx context.Context, firmwareID, devicePK int64, force bool) (any, error)
 	StartOTA(ctx context.Context, devicePK, firmwareID int64, force bool) (any, error)
 	// ListOTAJobs takes devicePK 0 for all devices in the account.
 	ListOTAJobs(ctx context.Context, devicePK int64) (any, error)
