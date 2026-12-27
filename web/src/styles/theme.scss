@@ -252,10 +252,23 @@ pre {
 }
 
 .brand-mark {
-  width: 1.35rem;
-  height: 1.35rem;
+  width: 1.55rem;
+  height: 1.55rem;
   flex: 0 0 auto;
   border-radius: 0.28rem;
+}
+
+/* The wordmark follows the heading's type size, which is responsive (.h3 shrinks on
+   narrow viewports); a fixed box would end up larger than the text it belongs to. */
+h1.brand .brand-mark,
+h3.brand .brand-mark {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.offcanvas-title.brand .brand-mark {
+  width: 1.7rem;
+  height: 1.7rem;
 }
 
 .brand span {
