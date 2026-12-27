@@ -16,6 +16,7 @@ export {
   bytesToBase64,
   crc32,
   crc32Hex,
+  deviceFeatures,
   findSourceEditorPanel,
   inferExtensionName,
   initialExtensionConfig,
@@ -26,7 +27,7 @@ export {
   textToUtf8Bytes,
   utf8BytesToText,
 } from './codec';
-export type { ExtensionFormField, InstallChunk, SourceEditorPanel } from './codec';
+export type { DeviceFeatures, ExtensionFormField, InstallChunk, SourceEditorPanel } from './codec';
 
 export type RPCCall = {
   status?: string;

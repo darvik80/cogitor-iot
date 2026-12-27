@@ -93,6 +93,21 @@ export function detectExtensionProtocol(reported: Record<string, unknown> | unde
   return transport !== null && typeof transport === 'object' ? 'embed' : 'stm32';
 }
 
+// reported.features is the firmware's claim about what it answers over RPC. "extensions"
+// is the whole contract (list / install / config plus cmd), so it implies the console even
+// when "rpc" is missing; "rpc" alone means the device takes RPC but has no extension
+// manager, so only the console is worth showing.
+export type DeviceFeatures = { extensions: boolean; rpc: boolean };
+
+export function deviceFeatures(reported: Record<string, unknown> | undefined): DeviceFeatures {
+  const raw = reported?.features;
+  const tokens = Array.isArray(raw)
+    ? raw.filter((x): x is string => typeof x === 'string').map((x) => x.trim().toLowerCase())
+    : [];
+  const extensions = tokens.includes('extensions');
+  return { extensions, rpc: tokens.includes('rpc') || extensions };
+}
+
 export type ReportedAppRow = {
   name: string;
   state: string;

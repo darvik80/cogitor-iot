@@ -234,7 +234,7 @@ ACL для `short`:
 
 | Reported-ключ | Значение |
 |---|---|
-| `features` | `extensions` — вкладка «Расширения» |
+| `features` | `extensions` показывает список / установку / настройки, `rpc` — консоль; устройство только с `rpc` получает вкладку с одной консолью |
 | `transport` | `{"active": "mqtt", "available": ["mqtt", "coap"]}`; наличие объекта = семейство embed (ESP32), иначе STM32 |
 | `apps` | STM32: `{"name": "state"}`; embed: `{"name": {"kind", "state", "ram", "version"}}` |
 

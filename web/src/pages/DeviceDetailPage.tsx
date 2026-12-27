@@ -12,6 +12,7 @@ import { RpcConsole } from '../components/RpcConsole';
 import { SeverityBadge, StatusBadge } from '../components/StatusBadge';
 import { DevicePlugins } from '../components/DevicePlugins';
 import { DeviceExtensions } from '../components/DeviceExtensions';
+import { deviceFeatures } from '../components/extensions/codec';
 import { errorMsg, useToast } from '../components/Toast';
 import { formatOtaProgress } from '../utils/format';
 import { useT } from '../i18n/I18nContext';
@@ -119,9 +120,10 @@ export function DeviceDetailPage() {
   const c = detail.connection;
   const connDialect = dialectOf(c.topic_style);
   const devDialect = dialectOf(d.topic_style);
-  // Extensions tab appears only when the device reports the "extensions" feature (spec §2).
-  const features = detail.reported?.features;
-  const extensionsSupported = Array.isArray(features) && features.includes('extensions');
+  // The tab follows what the firmware claims to answer (spec §7): "extensions" gives the
+  // manager UI, "rpc" on its own still gives the console.
+  const features = deviceFeatures(detail.reported ?? undefined);
+  const extensionsSupported = features.extensions || features.rpc;
   const canWrite = activeMembership?.role === 'admin' || activeMembership?.role === 'operator';
   const currentTab: DetailTab = tab === 'extensions' && !extensionsSupported ? 'overview' : tab;
 

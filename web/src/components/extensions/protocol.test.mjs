@@ -10,6 +10,7 @@ import {
   parseAutostart,
   splitInstallChunks,
   detectExtensionProtocol,
+  deviceFeatures,
   normalizeReportedApps,
   transportState,
   configSetRequest,
@@ -82,6 +83,18 @@ test('detectExtensionProtocol: embed when transport block is present, stm32 othe
   assert.equal(detectExtensionProtocol({ transport: { active: 'coap', available: ['coap', 'mqtt'] } }), 'embed');
   assert.equal(detectExtensionProtocol({ apps: { http: 'running' } }), 'stm32');
   assert.equal(detectExtensionProtocol(undefined), 'stm32');
+});
+
+test('deviceFeatures: rpc opens the console, extensions opens the manager', () => {
+  assert.deepEqual(deviceFeatures({ features: ['extensions', 'rpc'] }), { extensions: true, rpc: true });
+  assert.deepEqual(deviceFeatures({ features: ['rpc'] }), { extensions: false, rpc: true });
+  // firmware older than the rpc token still answers cmd
+  assert.deepEqual(deviceFeatures({ features: ['extensions'] }), { extensions: true, rpc: true });
+  assert.deepEqual(deviceFeatures({ features: [' RPC '] }), { extensions: false, rpc: true });
+  assert.deepEqual(deviceFeatures({ features: ['applets'] }), { extensions: false, rpc: false });
+  assert.deepEqual(deviceFeatures({}), { extensions: false, rpc: false });
+  assert.deepEqual(deviceFeatures(undefined), { extensions: false, rpc: false });
+  assert.deepEqual(deviceFeatures({ features: 'extensions' }), { extensions: false, rpc: false });
 });
 
 test('normalizeExtensionState maps legacy embed aliases', () => {

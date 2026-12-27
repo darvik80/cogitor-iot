@@ -14,6 +14,7 @@ import {
   configFits,
   configSetRequest,
   detectExtensionProtocol,
+  deviceFeatures,
   EMBED_CONFIG_MAX_BYTES,
   findSourceEditorPanel,
   initialExtensionConfig,
@@ -24,11 +25,11 @@ import {
   transportState,
 } from './extensions/codec';
 
-// Dynamic extensions on the device. Console, install, list/start/stop and details are
-// the same for every firmware. Protocol (stm32 vs embed) only changes which RPC
-// shape carries config/autostart; optional chrome (transport switch) appears when
-// the device reports those capabilities. Builtin extensions stay in the image — no
-// Create/Destroy/Update; Remove is for external only.
+// Dynamic extensions on the device. Which controls exist comes from reported.features:
+// "extensions" gives list/start/stop/install/details, "rpc" gives the console. Protocol
+// (stm32 vs embed) only changes which RPC shape carries config/autostart; optional chrome
+// (transport switch) appears when the device reports those capabilities. Builtin extensions
+// stay in the image — no Create/Destroy/Update; Remove is for external only.
 
 type ExtensionListItem = {
   name: string;
@@ -123,10 +124,14 @@ export function DeviceExtensions({
   const t = useT();
   const toast = useToast();
   const protocol = detectExtensionProtocol(reported);
+  const features = deviceFeatures(reported);
   const transport = transportState(reported);
   const reportedRows = normalizeReportedApps(reported?.apps);
 
-  const [subView, setSubView] = useState<SubView>('list');
+  const [subView, setSubView] = useState<SubView>(features.extensions ? 'list' : 'console');
+  // The page keeps this instance alive across devices, so a "list" left by an extensions
+  // device must not strand an rpc-only one, which has no list button to switch back.
+  const view: SubView = features.extensions ? subView : 'console';
   const [extensions, setExtensions] = useState<ExtensionListItem[] | null>(null);
   const [versions, setVersions] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
@@ -139,7 +144,7 @@ export function DeviceExtensions({
   const actionsEnabled = online && canWrite;
 
   const loadList = useCallback(async () => {
-    if (!actionsEnabled) return;
+    if (!actionsEnabled || !features.extensions) return;
     setLoading(true);
     try {
       const res = await extensionRpc<{ extensions?: ExtensionListItem[] }>(deviceId, 'extension', { action: 'list' });
@@ -150,7 +155,7 @@ export function DeviceExtensions({
     } finally {
       setLoading(false);
     }
-  }, [deviceId, actionsEnabled]);
+  }, [deviceId, actionsEnabled, features.extensions]);
 
   useEffect(() => {
     void loadList();
@@ -287,47 +292,53 @@ export function DeviceExtensions({
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <div className="d-flex align-items-center gap-2">
           <div className="btn-group btn-group-sm" role="group">
-            <button
-              type="button"
-              className={`btn ${subView === 'list' ? 'btn-primary' : 'btn-outline-secondary'}`}
-              onClick={() => setSubView('list')}
-            >
-              {t('device.extensions')}
-            </button>
-            <button
-              type="button"
-              className={`btn ${subView === 'console' ? 'btn-primary' : 'btn-outline-secondary'}`}
-              onClick={() => setSubView('console')}
-            >
-              {t('extensions.console')}
-            </button>
+            {features.extensions && (
+              <button
+                type="button"
+                className={`btn ${view === 'list' ? 'btn-primary' : 'btn-outline-secondary'}`}
+                onClick={() => setSubView('list')}
+              >
+                {t('device.extensions')}
+              </button>
+            )}
+            {features.rpc && (
+              <button
+                type="button"
+                className={`btn ${view === 'console' ? 'btn-primary' : 'btn-outline-secondary'}`}
+                onClick={() => setSubView('console')}
+              >
+                {t('extensions.console')}
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="d-flex flex-wrap align-items-center gap-3 small">
-          <span>{t('extensions.summary', { running: running.length, total: rows.length })}</span>
-          <span className="mono">{t('extensions.ram', { kb: (ramTotal / 1024).toFixed(1) })}</span>
-          {actionsEnabled && subView === 'list' && (
-            <div className="d-flex gap-2">
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                disabled={!!busy || !!installTarget}
-                onClick={() => setInstallTarget({})}
-              >
-                {t('extensions.installBtn')}
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline-secondary btn-sm"
-                disabled={loading || !!installTarget}
-                onClick={() => void loadList()}
-              >
-                {t('common.refresh')}
-              </button>
-            </div>
-          )}
-        </div>
+        {features.extensions && (
+          <div className="d-flex flex-wrap align-items-center gap-3 small">
+            <span>{t('extensions.summary', { running: running.length, total: rows.length })}</span>
+            <span className="mono">{t('extensions.ram', { kb: (ramTotal / 1024).toFixed(1) })}</span>
+            {actionsEnabled && view === 'list' && (
+              <div className="d-flex gap-2">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={!!busy || !!installTarget}
+                  onClick={() => setInstallTarget({})}
+                >
+                  {t('extensions.installBtn')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary btn-sm"
+                  disabled={loading || !!installTarget}
+                  onClick={() => void loadList()}
+                >
+                  {t('common.refresh')}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {!actionsEnabled && (
@@ -336,7 +347,11 @@ export function DeviceExtensions({
         </p>
       )}
 
-      {transport.available.length > 0 && (
+      {!features.extensions && features.rpc && (
+        <p className="small muted mb-2">{t('extensions.rpcOnlyHint')}</p>
+      )}
+
+      {features.extensions && transport.available.length > 0 && (
         <div className="d-flex flex-wrap align-items-center gap-2 mb-3 small">
           <span className="muted">{t('extensions.transport')}:</span>
           {transport.available.map((name) => (
@@ -354,7 +369,7 @@ export function DeviceExtensions({
         </div>
       )}
 
-      {subView === 'console' ? (
+      {view === 'console' ? (
         <ExtensionConsole deviceId={deviceId} disabled={!actionsEnabled || !!installTarget} />
       ) : (
         <>

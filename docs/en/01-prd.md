@@ -95,7 +95,7 @@ The guiding principle: **one process, one binary, zero external SaaS**.
 | F-302 | RPC console in dashboard: auto-populate methods from product schema + live `rpc-list` | P0 | ✅ |
 | F-303 | RPC history stored per device | P1 | ✅ |
 | F-304 | Correlation via JSON `id` field; success = `code: 0` | P0 | ✅ |
-| F-305 | Device **Extensions** tab when `reported.features` contains `extensions`: List / Console / Install for ESP32 and STM32 | P0 | ✅ |
+| F-305 | Device **Extensions** tab from `reported.features`: `extensions` gives List / Install / config, `rpc` gives the Console — ESP32 and STM32 | P0 | ✅ |
 | F-306 | Nested extension config forms from `manifest.properties` (`object`/`array`/`time`/`timezone`/…) | P0 | ✅ |
 | F-307 | Lua source editor in Details when `manifest.ui` has panel `editor` or `lang=lua` (`source-*`, ≤ 16 KiB) | P1 | ✅ |
 

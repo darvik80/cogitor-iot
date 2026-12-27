@@ -234,7 +234,7 @@ These names replaced `applets`, `applet` and `applet-config` shipped in 1.12.x: 
 
 | Reported key | Meaning |
 |---|---|
-| `features` | `extensions` shows the Extensions tab |
+| `features` | `extensions` shows the list / install / config UI, `rpc` shows the console; a device reporting only `rpc` gets a console-only tab |
 | `transport` | `{"active": "mqtt", "available": ["mqtt", "coap"]}`; its presence marks the embed family (ESP32), otherwise STM32 |
 | `apps` | STM32: `{"name": "state"}`; embed: `{"name": {"kind", "state", "ram", "version"}}` |
 
