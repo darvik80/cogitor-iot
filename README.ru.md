@@ -465,7 +465,7 @@ platform/v1/commands/{account_slug}/{product_id}/{device_id}/ota
 | `DATABASE_DRIVER` | `sqlite` | Драйвер БД: `sqlite` или `postgres` |
 | `DATABASE_DSN` | (auto) | DSN базы данных (напр. `postgres://user:pass@host/db?sslmode=disable`) |
 | `DB_MAX_OPEN_CONNS` | `8` | Читается, но пока не применяется (SQLite — 1, PostgreSQL — 8) |
-| `DATA_DIR` | (auto) | Каталог данных (по умолчанию — каталог БД для SQLite, `./data` для Postgres) |
+| `DATA_DIR` | (auto) | Каталог данных — в нём лежат прошивки и аватары. По умолчанию: каталог файла БД для SQLite, `/opt/cogitor-iot/lib` для серверной СУБД; рабочая директория не используется |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Публичный URL для OTA, email, OAuth. **Доступен с устройств** |
 | `PLATFORM_NAME` | `Cogitor-IoT` | Отображаемое имя платформы |
 | `TIMEZONE` | `UTC` | Часовая зона IANA для расписаний и тихих часов |

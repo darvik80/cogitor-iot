@@ -31,8 +31,8 @@ Full examples: `config.yml.example`, `.env.example`.
 | `DATABASE_DRIVER` | `sqlite` | `sqlite` \| `postgres` |
 | `DATABASE_DSN` | `/opt/cogitor-iot/lib/platform.db` | SQLite file path or PostgreSQL URL (`postgres://user:pass@host:5432/db?sslmode=disable`) |
 | `SQLITE_PATH` | `/opt/cogitor-iot/lib/platform.db` | Legacy: SQLite file used when `DATABASE_DSN` is empty |
-| `DATA_DIR` | directory of the SQLite file (`./data` for Postgres) | Base directory for runtime data (firmware, etc.) |
-| `OTA_DIR` | `{DATA_DIR}/firmware` | Firmware storage directory |
+| `DATA_DIR` | directory of the SQLite file (`/opt/cogitor-iot/lib` for a server driver) | Base directory for runtime data (firmware, avatars) |
+| `OTA_DIR` | `{DATA_DIR}/firmware` | Firmware storage directory. A relative value is resolved against `DATA_DIR`, never the process working directory — under systemd `ProtectSystem=strict` makes the latter read-only |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Public URL (OTA, email, OAuth) |
 | `JWT_SECRET` | — | JWT signing key. If unset, the platform uses `settings.jwt_secret` from the DB, or generates a random one and stores it there (logged as a warning). If `JWT_SECRET` or `AUTH_JWT_SECRET` is **explicitly set to the public dev value**, the platform refuses to start |
 | `TIMEZONE` | `UTC` | Timezone for schedules and quiet hours |

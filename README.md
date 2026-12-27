@@ -532,7 +532,7 @@ Configuration priority (first non-empty wins): **OS env → `./config.yml` → `
 | `DATABASE_DRIVER` | `sqlite` | Database driver: `sqlite` or `postgres` |
 | `DATABASE_DSN` | (auto) | Database DSN (e.g. `postgres://user:pass@host/db?sslmode=disable`) |
 | `DB_MAX_OPEN_CONNS` | (auto) | Open database connections. Defaults: SQLite 4, PostgreSQL 8. SQLite keeps one writer — writes are serialized, reads run in parallel |
-| `DATA_DIR` | (auto) | Data directory (defaults to DB file dir for SQLite, `./data` for Postgres) |
+| `DATA_DIR` | (auto) | Data directory — firmware and avatars live here. Defaults to the DB file dir for SQLite, `/opt/cogitor-iot/lib` for a server driver, never the working directory |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Public URL for OTA downloads, email links, OAuth. **Must be device-reachable** |
 | `PLATFORM_NAME` | `Cogitor-IoT` | Platform display name |
 | `TIMEZONE` | `UTC` | IANA timezone for schedules and quiet hours |

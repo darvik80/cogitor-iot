@@ -188,10 +188,11 @@ func TestParseListenPort(t *testing.T) {
 }
 
 func TestFirmwareDir(t *testing.T) {
-	// With OTADir set
-	c := Config{OTA: OTAConfig{Dir: "/custom/firmware"}}
-	if got := c.FirmwareDir(); got != "/custom/firmware" {
-		t.Errorf("FirmwareDir() = %q, want '/custom/firmware'", got)
+	// An absolute OTA_DIR is used verbatim, however the database is configured.
+	abs := filepath.Join(t.TempDir(), "images")
+	c := Config{DataDir: filepath.Join("srv", "lib"), OTA: OTAConfig{Dir: abs}}
+	if got := c.FirmwareDir(); got != abs {
+		t.Errorf("FirmwareDir() = %q, want %q", got, abs)
 	}
 
 	// Without OTADir (should use DataDir/firmware) - use filepath.Join for cross-platform
@@ -205,6 +206,39 @@ func TestFirmwareDir(t *testing.T) {
 	c = Config{OTA: OTAConfig{Dir: "   "}, DataDir: "data"}
 	if got := c.FirmwareDir(); got != want {
 		t.Errorf("FirmwareDir() = %q, want %q", got, want)
+	}
+
+	// A relative OTADir is anchored to DataDir: the same value must not mean two
+	// different paths depending on where the process was started.
+	c = Config{DataDir: "data", OTA: OTAConfig{Dir: "./firmware"}}
+	if got := c.FirmwareDir(); got != want {
+		t.Errorf("FirmwareDir() = %q, want %q (relative OTA_DIR must not depend on the CWD)", got, want)
+	}
+}
+
+func TestLoadFirmwareBesideDatabase(t *testing.T) {
+	dbDir := t.TempDir()
+	t.Setenv("DATA_DIR", "")
+	t.Setenv("OTA_DIR", "")
+
+	t.Setenv("DATABASE_DRIVER", "sqlite")
+	t.Setenv("DATABASE_DSN", filepath.Join(dbDir, "platform.db"))
+	c := Load()
+	if got, want := c.FirmwareDir(), filepath.Join(dbDir, "firmware"); got != want {
+		t.Errorf("FirmwareDir with sqlite = %q, want %q", got, want)
+	}
+
+	// A server driver has no database file to sit beside, so the packaged data
+	// directory is used rather than a CWD-relative "./data".
+	t.Setenv("DATABASE_DRIVER", "postgres")
+	t.Setenv("DATABASE_DSN", "postgres://localhost:5432/cogitor")
+	t.Setenv("SQLITE_PATH", "")
+	c = Load()
+	if got, want := c.DataDir, filepath.Dir("/opt/cogitor-iot/lib/platform.db"); got != want {
+		t.Errorf("DataDir with postgres = %q, want the packaged data dir %q", got, want)
+	}
+	if got, want := c.FirmwareDir(), filepath.Join(filepath.Dir("/opt/cogitor-iot/lib/platform.db"), "firmware"); got != want {
+		t.Errorf("FirmwareDir with postgres = %q, want %q", got, want)
 	}
 }
 

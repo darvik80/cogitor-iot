@@ -459,7 +459,7 @@ func (p *Platform) StoreFirmwareFile(accountID int64, in FirmwareInput, r io.Rea
 	}
 	dir := p.Cfg.FirmwareDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("firmware storage dir %s: %w — point OTA_DIR or DATA_DIR at a writable path", dir, err)
 	}
 	dest := filepath.Join(dir, token+".bin")
 	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)

@@ -197,11 +197,13 @@ func Load() Config {
 
 	dataDir := getenv("DATA_DIR", "", "DATA_DIR")
 	if dataDir == "" {
-		// Default to directory containing the database file
+		// Default to the directory holding the data. For SQLite that is the database
+		// file itself; a server driver has no file to sit beside, so use the packaged
+		// data directory rather than a CWD-relative "./data".
 		if driver == "sqlite" {
 			dataDir = filepath.Dir(dsn)
 		} else {
-			dataDir = "./data"
+			dataDir = filepath.Dir(sqlitePath)
 		}
 	}
 
@@ -488,11 +490,19 @@ func NormalizeHost(s string) string {
 
 // ── OTA / Firmware helpers ───────────────────────────────────────────
 
+// FirmwareDir is where uploaded images are stored: next to the database, so the
+// same volume that holds the base also holds the images. A relative OTA_DIR is
+// anchored to DataDir instead of the process CWD, which is not necessarily
+// writable (systemd unit, container workdir owned by another uid).
 func (c Config) FirmwareDir() string {
-	if strings.TrimSpace(c.OTA.Dir) != "" {
-		return c.OTA.Dir
+	dir := strings.TrimSpace(c.OTA.Dir)
+	if dir == "" {
+		return filepath.Join(c.DataDir, "firmware")
 	}
-	return filepath.Join(c.DataDir, "firmware")
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(c.DataDir, dir)
+	}
+	return dir
 }
 
 func (c Config) FirmwarePublicURL(token string) string {

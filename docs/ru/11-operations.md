@@ -31,8 +31,8 @@ YAML-ключи разворачиваются в имена переменны�
 | `DATABASE_DRIVER` | `sqlite` | `sqlite` \| `postgres` |
 | `DATABASE_DSN` | `/opt/cogitor-iot/lib/platform.db` | Путь к файлу SQLite или URL PostgreSQL (`postgres://user:pass@host:5432/db?sslmode=disable`) |
 | `SQLITE_PATH` | `/opt/cogitor-iot/lib/platform.db` | Устаревшая: файл SQLite, если `DATABASE_DSN` пуст |
-| `DATA_DIR` | каталог файла SQLite (`./data` для Postgres) | Базовый каталог данных (прошивки и т. п.) |
-| `OTA_DIR` | `{DATA_DIR}/firmware` | Каталог хранения прошивок |
+| `DATA_DIR` | каталог файла SQLite (`/opt/cogitor-iot/lib` для серверной СУБД) | Базовый каталог данных (прошивки, аватары) |
+| `OTA_DIR` | `{DATA_DIR}/firmware` | Каталог хранения прошивок. Относительное значение разрешается относительно `DATA_DIR`, а не рабочей директории процесса — под systemd `ProtectSystem=strict` делает её недоступной для записи |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Публичный URL (OTA, email, OAuth) |
 | `JWT_SECRET` | — | Ключ подписи JWT. Если не задан, платформа берёт `settings.jwt_secret` из БД либо генерирует случайный и сохраняет его туда (с предупреждением в логе). Если `JWT_SECRET` или `AUTH_JWT_SECRET` **явно задан публичным dev-значением**, платформа отказывается стартовать |
 | `TIMEZONE` | `UTC` | Часовая зона для расписаний и тихих часов |
