@@ -25,7 +25,12 @@ cd "$PROJECT_ROOT"
 # ── Build Linux binary ───────────────────────────────────────────────
 echo "==> Building Linux binary"
 COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+rm -f bin/platform
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w -X main.Version=${VERSION} -X main.Commit=${COMMIT}" -o bin/platform ./cmd/cogitor-iot
+# A Windows toolchain reached through WSL interop reports success but writes a PE
+# (or nothing) — packaging that silently produces an installable but unbootable unit.
+[ "$(od -An -tx1 -N4 bin/platform 2>/dev/null | tr -d ' ')" = "7f454c46" ] \
+    || { echo "ERROR: bin/platform is not an ELF binary — build needs a Linux Go toolchain (GOOS=linux honored natively, not go.exe via WSL interop)"; exit 1; }
 
 # ── Prepare staging area ─────────────────────────────────────────────
 # Layout:
