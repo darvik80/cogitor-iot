@@ -215,11 +215,29 @@ jobs:
           echo "registry answered: ${ANSWER}"
           ls -lh "$DEB"
           # A truncated upload or a renamed artifact would install nothing, or
-          # the wrong thing: read the package metadata before touching the host.
-          dpkg-deb --info "$DEB" | grep -q "^Package: cogitor-iot$" || {
-            echo "$DEB is not a cogitor-iot debian archive" >&2
-            head -c 240 "$DEB" >&2
-            echo >&2
+          # the wrong thing: read the package fields before touching the host. One
+          # field per call, because dpkg-deb prints a bare value for a single field
+          # and "Field: value" pairs when asked for several, and --info indents its
+          # control block. Keep stderr in the value: a dpkg that cannot read the
+          # archive must not look like a bare name mismatch.
+          field() { dpkg-deb -f "$DEB" "$1" 2>&1 | sed -e "s/^$1:[[:space:]]*//"; }
+          PKG="$(field Package)"
+          VER="$(field Version)"
+          ARCH="$(field Architecture)"
+          echo "package fields: Package=$PKG Version=$VER Architecture=$ARCH"
+          test "$PKG" = cogitor-iot || {
+            echo "${DEB} is not a cogitor-iot debian archive: '$PKG'" >&2
+            exit 1
+          }
+          # The registry path already names the slot; agreeing here rules out a
+          # redirect that landed on some other version's file.
+          test "$VER" = "$VERSION" || {
+            echo "${DEB} carries version '$VER', not the requested '$VERSION'" >&2
+            exit 1
+          }
+          # The host runs an amd64 unit; an arm64 archive would fail inside dpkg.
+          test "$ARCH" = amd64 || {
+            echo "${DEB} is built for '$ARCH', the deploy host is amd64" >&2
             exit 1
           }
 
