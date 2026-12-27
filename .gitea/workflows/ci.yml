@@ -40,7 +40,9 @@ jobs:
       # read it, so an empty index.html is enough here; the real bundle is
       # produced by the web job and by the .deb build below.
       - name: Stage the embedded dashboard directory
-        run: mkdir -p internal/webui/dist && : > internal/webui/dist/index.html
+        run: |
+          mkdir -p internal/webui/dist
+          : > internal/webui/dist/index.html
 
       - name: Vet
         run: make vet
