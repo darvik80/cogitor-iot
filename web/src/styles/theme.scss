@@ -262,6 +262,16 @@ pre {
   color: var(--accent);
 }
 
+/* The mark draws the leading "C", so the wordmark starts at "ogitor" and must
+   stay one flex item — otherwise .brand's gap splits "-IoT" off with a space. */
+.brand .brand-word {
+  color: inherit;
+}
+
+.brand .brand-word span {
+  color: var(--accent);
+}
+
 .panel {
   background: var(--panel);
   border: 1px solid var(--border);
