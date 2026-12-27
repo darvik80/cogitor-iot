@@ -26,7 +26,41 @@ Internet
                                       (or PostgreSQL via DATABASE_DSN)
 ```
 
-Two installation options are described below: a manual layout under `/opt/cogitor-iot` (used by the `deploy-vds.yml` CI workflow) and the [Debian package](#debian-package) (`make deb`) with its own layout.
+Two installation options are described below: a manual layout under `/opt/cogitor-iot` (installed by `deploy/remote-deploy.sh`) and the [Debian package](#debian-package) (`make deb`) with its own layout.
+
+---
+
+## CI/CD pipeline
+
+```mermaid
+graph TB
+    DEV["Merge request<br/>(development branch)"] --> CI["ci.yml<br/>(vet, go test, dashboard lint + tests + build, .deb build)"]
+    CI -->|"green"| MR["merge into master<br/>(builds, deploys nothing)"]
+    MR --> TAG["tag vX.Y.Z<br/>(version.txt = tag)"]
+
+    %% tag → artifacts
+    TAG --> REL["release.yml<br/>(one build per release)"]
+    REL -->|"generic package"| PKG["cogitor-products<br/>(latest and X.Y.Z slots)"]
+    REL -->|"buildx + push"| HUB["Docker Hub<br/>(X.Y.Z, latest)"]
+    REL --> GREL["Gitea Release<br/>(.deb as asset)"]
+
+    %% artifacts → hosts (manual only)
+    PKG --> DEP["deploy.yml<br/>(workflow_dispatch only + confirm)"]
+    DEP -->|"target=vds"| VPS["VPS<br/>(dpkg -i → systemctl → /healthz)"]
+    DEP -->|"target=docker"| NAS["Synology<br/>(docker build → recreate → health)"]
+
+    style DEV fill:#16213e,stroke:#1a1a2e,color:#eee
+    style CI fill:#0f3460,stroke:#16213e,color:#eee
+    style MR fill:#16213e,stroke:#1a1a2e,color:#eee
+    style TAG fill:#16213e,stroke:#1a1a2e,color:#eee
+    style REL fill:#1a1a2e,stroke:#0f3460,color:#eee
+    style PKG fill:#0f3460,stroke:#16213e,color:#eee
+    style HUB fill:#0f3460,stroke:#16213e,color:#eee
+    style GREL fill:#0f3460,stroke:#16213e,color:#eee
+    style DEP fill:#1a1a2e,stroke:#0f3460,color:#eee
+    style VPS fill:#16213e,stroke:#1a1a2e,color:#eee
+    style NAS fill:#16213e,stroke:#1a1a2e,color:#eee
+```
 
 ---
 
@@ -224,25 +258,30 @@ In `config.yml` (setup wizard step 7 writes the same): `platform.broker_host_pub
 
 ## Deploying the binary
 
-### Automatic (Gitea CI)
+### From CI (manual run)
 
-Workflow **`.gitea/workflows/deploy-vds.yml`** — push to `vds` branch or manual trigger:
+Nothing installs on this host by itself: `.gitea/workflows/deploy.yml` runs only
+when started by hand, with `target=vds` and a `confirm` input that has to repeat
+the deploy host. It does not build — it downloads the `.deb` that
+`release.yml` published for that version and installs it:
 
-1. Builds web UI (`npm ci && npm run build`, Node 22)
-2. Builds Go binary (`CGO_ENABLED=0 GOOS=linux GOARCH=amd64`)
-3. `scp` binary + `deploy/cogitor-iot.service` to server, runs `deploy/remote-deploy.sh`
-4. Installs the unit if changed, `systemctl restart cogitor-iot`
-5. Health check: `curl http://127.0.0.1:8080/healthz`
+1. Resolve `cogitor-iot_<version>_amd64.deb` from the `cogitor-products` registry slot
+2. Check the archive (`dpkg-deb --info`) before touching the host
+3. `scp` to the server, `sudo dpkg -i`, `apt-get install -f`
+4. Wait until `systemctl is-active cogitor-iot` and `http://127.0.0.1:8080/healthz` both pass
 
-> **Known issue**: `deploy-vds.yml` (and `build-deb.yml`) pin `go-version: "1.25.x"`, while `go.mod` requires `go 1.27.0` and the `Dockerfile` uses `golang:1.27-bookworm`. Bump the workflows to `1.27.x` (or rely on Go toolchain auto-download) if the build fails on the Go version check.
+The binary path (`make build-linux` + `deploy/remote-deploy.sh`, described under
+[Manual deploy](#manual-deploy)) installs under the same `/opt/cogitor-iot`
+layout but without dpkg bookkeeping; pick one per host.
 
 **Gitea secrets:**
 
 | Secret | Value |
 |--------|-------|
-| `COGITOR_DEPLOY_HOST` | Server IP or domain (`iot.cogitor.dev`) |
+| `COGITOR_DEPLOY_HOST` | Server IP or domain (`iot.cogitor.dev`) — also the string `confirm` must match |
 | `COGITOR_DEPLOY_USER` | SSH user with sudo NOPASSWD |
 | `COGITOR_DEPLOY_SSH_KEY` | ed25519 private key (pubkey in `authorized_keys`) |
+| `DEB_GITEA_TOKEN` | Reads the package from the `cogitor-products` registry |
 
 ### Manual deploy
 
@@ -286,10 +325,11 @@ mosquitto_pub -h iot.cogitor.dev -u 'product.device' -P '<token>' -t 'v1/t' -m '
 
 ## Updating the platform
 
-On push to `vds` — CI automatically:
-1. Builds new binary
-2. Uploads to server
-3. Restarts service (~2 seconds downtime)
+A release tag (`vX.Y.Z`) builds and publishes the `.deb`; the host is updated only when
+`.gitea/workflows/deploy.yml` is run by hand with `target=vds` and that version:
+1. Downloads the published `.deb`
+2. Installs it with `dpkg -i` (service restart ~2 seconds downtime)
+3. Verifies the unit is active and answering `/healthz`
 
 SQLite database and data in `/opt/cogitor-iot/data/` — not affected during updates. With PostgreSQL the data lives in the database server; back it up with `pg_dump` (see [Operations → Database](11-operations.md#database)).
 
@@ -297,7 +337,7 @@ SQLite database and data in `/opt/cogitor-iot/data/` — not affected during upd
 
 ## Debian package
 
-Alternative to the manual layout above: build a `.deb` with `make deb` (runs `deb/build.sh`, needs Linux or WSL with `dpkg-deb`, Node and Go). The CI workflow `.gitea/workflows/build-deb.yml` builds the same package on push to `master` / `v*` tags and attaches it to a Gitea Release on tags.
+Alternative to the manual layout above: build a `.deb` with `make deb` (runs `deb/build.sh`, needs Linux or WSL with `dpkg-deb`, Node and Go). `ci.yml` builds the same package on every merge request and push, `release.yml` publishes it to the `cogitor-products` registry and attaches it to a Gitea Release on a `v*` tag, and `deploy.yml` installs a published version on the VPS.
 
 ```bash
 make deb                                   # → dist/cogitor-iot_<version>_amd64.deb (version from version.txt)

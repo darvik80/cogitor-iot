@@ -17,16 +17,13 @@ else
 fi
 echo "==> Building cogitor-iot_${VERSION}_amd64.deb"
 
-# ── Build web UI ─────────────────────────────────────────────────────
-echo "==> Building web UI"
-cd web && npm ci && npm run build
-cd "$PROJECT_ROOT"
-
-# ── Build Linux binary ───────────────────────────────────────────────
-echo "==> Building Linux binary"
+# ── Web UI + Linux binary ─────────────────────────────────────────────
+# Through the same make targets a developer runs and ci.yml gates on, so the
+# ldflags and the frontend pipeline live in exactly one place.
+echo "==> Building web UI and Linux binary"
 COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 rm -f bin/platform
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w -X main.Version=${VERSION} -X main.Commit=${COMMIT}" -o bin/platform ./cmd/cogitor-iot
+make build-linux VERSION="$VERSION" COMMIT="$COMMIT"
 # A Windows toolchain reached through WSL interop reports success but writes a PE
 # (or nothing) — packaging that silently produces an installable but unbootable unit.
 [ "$(od -An -tx1 -N4 bin/platform 2>/dev/null | tr -d ' ')" = "7f454c46" ] \

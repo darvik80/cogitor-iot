@@ -1,6 +1,6 @@
-.PHONY: web build build-linux run gen-mqtt-tls deb
+.PHONY: web build build-linux run gen-mqtt-tls deb test vet web-check check
 
-VERSION  := $(shell cat version.txt 2>/dev/null || echo dev)
+VERSION  ?= $(shell cat version.txt 2>/dev/null || echo dev)
 COMMIT   := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 LDFLAGS  := -s -w -X main.Version=$(VERSION) -X main.Commit=$(COMMIT)
 
@@ -26,4 +26,19 @@ gen-mqtt-tls:
 
 # Build .deb package (run from WSL or Linux)
 deb:
-	@bash deb/build.sh
+	@bash deb/build.sh "$(VERSION)"
+
+# ── Gates run by .gitea/workflows/ci.yml — keep them identical here ──────
+# Unit tests only: no hardware, no network, no running platform.
+test:
+	go test ./...
+
+vet:
+	go vet ./...
+
+# Dashboard: oxlint, node --test unit tests, then the production build.
+web-check:
+	cd web && npm ci && npm run lint && npm test && npm run build
+
+# Whole-repo check: what a push or a merge request has to pass.
+check: vet test web-check

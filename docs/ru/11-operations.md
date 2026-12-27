@@ -282,7 +282,7 @@ Email-канал указывает только получателя и бол�
 - `connect`, `disconnect`, `auth_fail`, `acl_deny`, `subscribe` — info
 - `ingest` (включая телеметрию), `command`, downlink `publish` — info
 
-Docker: `docker logs -f cogitor-iot` (имя контейнера из `deploy-docker.yml`). Debian-пакет / systemd: `/var/log/cogitor-iot/platform.log`.
+Docker: `docker logs -f cogitor-iot` (имя контейнера из `deploy.yml`). Debian-пакет / systemd: `/var/log/cogitor-iot/platform.log`.
 
 ```bash
 # Включить debug-логи (Docker)
@@ -293,6 +293,25 @@ docker logs -f cogitor-iot
 Дашборд → **Транспорт** → **MQTT** показывает живые сессии и ленту событий брокера; вкладка **CoAP** показывает CoAP-слушатели, активные устройства и события.
 
 ---
+
+## Конвейер сборки, релиза и деплоя
+
+Четыре Gitea-workflow в `.gitea/workflows/`, каждый отвечает за одно. Ничего, что способно задеть хост, не запускается само.
+
+| Workflow | Запуск | Что делает | Права |
+|---|---|---|---|
+| `ci.yml` — *CI* | merge request или push в `master` / `v*` | `make vet`, `make test`, lint + тесты + сборка дашборда, сборка `.deb` | только чтение |
+| `release.yml` — *Release* | push тега `vX.Y.Z` (ручной запуск собирает без публикации) | собирает `.deb` и multi-arch образ, публикует их, создаёт Gitea Release | реестр пакетов, Docker Hub, релизы |
+| `deploy.yml` — *Deploy* | только вручную | `docker`: пересобрать и пересоздать контейнер на NAS; `vds`: поставить уже опубликованный `.deb` по SSH | Docker socket, SSH-ключ |
+| `prd.yml` — *Sync docs* | push в `master` с изменениями в `docs/**` или вручную | зеркалит `docs/` в репозиторий `prd-review` | запись в тот репозиторий |
+
+- Версия релиза — это тег; `version.txt` обязан ему соответствовать, иначе запуск останавливается до сборки.
+- `make check` прогоняет те же гейты локально. Go-тесты не требуют железа, сети и запущенной платформы.
+- Push в `master` собирает и тестирует, но **никуда не деплоит** и ничего не публикует.
+- Секреты: `COGITOR_DEPLOY_HOST`, `COGITOR_DEPLOY_USER`, `COGITOR_DEPLOY_SSH_KEY`, `DEB_GITEA_TOKEN`, `GITEA_TOKEN`, `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `PRD_SYNC_TOKEN`.
+- Переменные (необязательные): `GITEA_INTERNAL_URL` (по умолчанию `http://gitea:3000`), `PRODUCTS_OWNER` (`Cogitor`), `PRODUCTS_REPO` (`cogitor-products`), `DOCKERHUB_IMAGE`, `DOCKER_PLATFORMS`, `PRD_SOURCE_DIR`, `PRD_TARGET_REPO`, `PRD_TARGET_SUBDIR` и портовые/контейнерные переменные из [13-deploy-docker.md](13-deploy-docker.md).
+
+Порядок такой: merge request → зелёный `ci.yml` → merge в `master` → тег `vX.Y.Z` → `release.yml` публикует → `deploy.yml` запускается вручную и ставит.
 
 ## Production-чеклист
 

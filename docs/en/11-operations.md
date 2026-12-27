@@ -282,7 +282,7 @@ Structured logs to **stdout** (`slog`):
 - `connect`, `disconnect`, `auth_fail`, `acl_deny`, `subscribe` — info
 - `ingest` (including telemetry), `command`, downlink `publish` — info
 
-Docker: `docker logs -f cogitor-iot` (container name from `deploy-docker.yml`). Debian package / systemd: `/var/log/cogitor-iot/platform.log`.
+Docker: `docker logs -f cogitor-iot` (container name from `deploy.yml`). Debian package / systemd: `/var/log/cogitor-iot/platform.log`.
 
 ```bash
 # Enable debug logs (Docker)
@@ -293,6 +293,25 @@ docker logs -f cogitor-iot
 Dashboard → **Transport** → **MQTT** shows live sessions and broker event trail; the **CoAP** tab shows CoAP listeners, active devices and events.
 
 ---
+
+## Build, release and deploy pipeline
+
+Four Gitea workflows in `.gitea/workflows/`, one responsibility each. Nothing that can touch a host runs on its own.
+
+| Workflow | Trigger | What it does | Rights |
+|---|---|---|---|
+| `ci.yml` — *CI* | merge request or push to `master` / `v*` | `make vet`, `make test`, dashboard lint + tests + build, `.deb` build | read-only |
+| `release.yml` — *Release* | push of tag `vX.Y.Z` (manual run builds without publishing) | builds the `.deb` and the multi-arch image, publishes both, opens the Gitea Release | package registry, Docker Hub, releases |
+| `deploy.yml` — *Deploy* | manual only | `docker`: rebuild and recreate the container on the NAS; `vds`: install an already published `.deb` over SSH | Docker socket, SSH key |
+| `prd.yml` — *Sync docs* | push to `master` touching `docs/**`, or manual | mirrors `docs/` into the `prd-review` repository | write to that repository |
+
+- The version of a release is its tag; `version.txt` must equal it, otherwise the run stops before building.
+- `make check` runs the same gates locally. The Go tests need no hardware, no network and no running platform.
+- A push to `master` builds, tests and publishes **nothing** to any host; it only moves docs and artifacts of a tag.
+- Secrets: `COGITOR_DEPLOY_HOST`, `COGITOR_DEPLOY_USER`, `COGITOR_DEPLOY_SSH_KEY`, `DEB_GITEA_TOKEN`, `GITEA_TOKEN`, `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `PRD_SYNC_TOKEN`.
+- Optional variables: `GITEA_INTERNAL_URL` (default `http://gitea:3000`), `PRODUCTS_OWNER` (`Cogitor`), `PRODUCTS_REPO` (`cogitor-products`), `DOCKERHUB_IMAGE`, `DOCKER_PLATFORMS`, `PRD_SOURCE_DIR`, `PRD_TARGET_REPO`, `PRD_TARGET_SUBDIR`, plus the container and port variables listed in [13-deploy-docker.md](13-deploy-docker.md).
+
+The intended order: merge request → green `ci.yml` → merge to `master` → tag `vX.Y.Z` → `release.yml` publishes → `deploy.yml` run by hand installs it.
 
 ## Production checklist
 

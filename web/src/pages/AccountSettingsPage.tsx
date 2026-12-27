@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -29,15 +29,25 @@ export function AccountSettingsPage() {
   const [settingsPlugin, setSettingsPlugin] = useState<PluginPolicy | null>(null);
   const [settingsJSON, setSettingsJSON] = useState('');
 
-  if (activeMembership?.role !== 'admin') return <Navigate to="/" replace />;
-
-  const loadPolicies = () => api<PluginPolicy[]>('/plugins/policies').then(setPolicies).catch(console.error);
-  const loadInvitations = () => api<AccountInvitation[]>('/invitations').then(setInvitations).catch(console.error);
+  // Hooks run before the role guard: returning early above would change the hook order
+  // whenever a membership switches, which is what rules-of-hooks forbids.
+  const isAdmin = activeMembership?.role === 'admin';
+  const loadPolicies = useCallback(
+    () => api<PluginPolicy[]>('/plugins/policies').then(setPolicies).catch(console.error),
+    [],
+  );
+  const loadInvitations = useCallback(
+    () => api<AccountInvitation[]>('/invitations').then(setInvitations).catch(console.error),
+    [],
+  );
 
   useEffect(() => {
-    loadPolicies();
-    loadInvitations();
-  }, []);
+    if (!isAdmin) return;
+    void loadPolicies();
+    void loadInvitations();
+  }, [isAdmin, loadPolicies, loadInvitations]);
+
+  if (!isAdmin) return <Navigate to="/" replace />;
 
   const handleTogglePolicy = async (pluginId: string, enabled: boolean) => {
     try {

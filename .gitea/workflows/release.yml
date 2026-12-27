@@ -1,0 +1,239 @@
+name: Release
+
+# One build per tag: the .deb, the multi-arch image, the cogitor-products
+# package slot and the Gitea Release all come from the same commit, and the
+# version is the tag — version.txt has to agree with it, otherwise the run
+# fails instead of shipping mismatched artifacts.
+#
+# Nothing deploys from here; that is deploy.yml, run by hand.
+#
+# Triggers: push of tag vX.Y.Z → build + publish
+#           workflow_dispatch → build only, nothing published
+#
+# Secrets: DOCKERHUB_USERNAME, DOCKERHUB_TOKEN, DEB_GITEA_TOKEN, GITEA_TOKEN.
+# Variables (optional): GITEA_INTERNAL_URL, PRODUCTS_OWNER, PRODUCTS_REPO,
+#                       DOCKERHUB_IMAGE, DOCKER_PLATFORMS.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Runners reach this Gitea instance through its own network name.
+  GITEA_URL: ${{ vars.GITEA_INTERNAL_URL || 'http://gitea:3000' }}
+  PRODUCTS_BASE_PATH: generic/${{ vars.PRODUCTS_REPO || 'cogitor-products' }}
+  PRODUCTS_OWNER: ${{ vars.PRODUCTS_OWNER || 'Cogitor' }}
+  DOCKER_IMAGE: ${{ vars.DOCKERHUB_IMAGE || 'darvik80/cogitor-iot' }}
+  DOCKER_PLATFORMS: ${{ vars.DOCKER_PLATFORMS || 'linux/amd64,linux/arm64' }}
+
+jobs:
+  # ── 0. Version ─────────────────────────────────────────────────────
+  prepare:
+    runs-on: ubuntu-latest
+    name: Resolve version
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      deb: ${{ steps.version.outputs.deb }}
+      is_release: ${{ steps.version.outputs.is_release }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        run: |
+          FILE="$(tr -d '[:space:]' < version.txt)"
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            if [ "$VERSION" != "$FILE" ]; then
+              echo "tag ${GITHUB_REF_NAME} does not match version.txt (${FILE})" >&2
+              exit 1
+            fi
+            IS_RELEASE=true
+          else
+            VERSION="$FILE"
+            IS_RELEASE=false
+          fi
+          # The version lands in a filename and in an API path; a tag is
+          # operator-supplied text.
+          case "$VERSION" in
+            ""|*[!0-9A-Za-z.+-]*) echo "unexpected version '$VERSION'" >&2; exit 1 ;;
+          esac
+          echo "version=${VERSION}"   >> "$GITHUB_OUTPUT"
+          echo "deb=cogitor-iot_${VERSION}_amd64.deb" >> "$GITHUB_OUTPUT"
+          echo "is_release=${IS_RELEASE}" >> "$GITHUB_OUTPUT"
+          echo "publishing: ${IS_RELEASE}"
+
+  # ── 1. Debian package ──────────────────────────────────────────────
+  deb:
+    runs-on: ubuntu-latest
+    name: Build .deb
+    needs: prepare
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build
+        run: make deb VERSION="${{ needs.prepare.outputs.version }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: ${{ needs.prepare.outputs.deb }}
+          path: dist/${{ needs.prepare.outputs.deb }}
+          retention-days: 90
+
+  # ── 2. Container image (multi-arch) ────────────────────────────────
+  image:
+    runs-on: devops.local
+    name: Build & push image
+    needs: prepare
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read commit
+        id: commit
+        run: echo "commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.DOCKER_IMAGE }}
+          tags: |
+            type=raw,value=${{ needs.prepare.outputs.version }}
+            type=raw,value=latest,enable=${{ needs.prepare.outputs.is_release == 'true' && !contains(needs.prepare.outputs.version, '-') }}
+
+      - name: Login to Docker Hub
+        if: needs.prepare.outputs.is_release == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          pull: true
+          platforms: ${{ env.DOCKER_PLATFORMS }}
+          push: ${{ needs.prepare.outputs.is_release == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ needs.prepare.outputs.version }}
+            COMMIT=${{ steps.commit.outputs.commit }}
+
+  # ── 3. cogitor-products package registry ───────────────────────────
+  publish:
+    runs-on: ubuntu-latest
+    name: Publish to cogitor-products
+    needs: [prepare, deb]
+    if: needs.prepare.outputs.is_release == 'true'
+    steps:
+      - name: Download .deb
+        uses: actions/download-artifact@v3
+        with:
+          name: ${{ needs.prepare.outputs.deb }}
+
+      - name: Upload to cogitor-products
+        env:
+          GITEA_TOKEN: ${{ secrets.DEB_GITEA_TOKEN }}
+          DEB: ${{ needs.prepare.outputs.deb }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          BASE: ${{ env.GITEA_URL }}/api/packages/${{ env.PRODUCTS_OWNER }}/${{ env.PRODUCTS_BASE_PATH }}
+        run: |
+          test -n "$GITEA_TOKEN" || { echo "missing secret DEB_GITEA_TOKEN"; exit 1; }
+          AUTH="Authorization: token ${GITEA_TOKEN}"
+
+          # Always update the rolling "latest" slot (delete old → upload new)
+          curl -k -sSf -X DELETE -H "$AUTH" "${BASE}/latest/${DEB}" || true
+          curl -k -sSf -H "$AUTH" --upload-file "$DEB" "${BASE}/latest/${DEB}"
+
+          # Versioned slot — immutable release
+          curl -k -sSf -H "$AUTH" --upload-file "$DEB" "${BASE}/${VERSION}/${DEB}"
+          echo "published ${VERSION} + latest to ${PRODUCTS_OWNER}/${PRODUCTS_BASE_PATH}"
+
+  # ── 4. Gitea Release ───────────────────────────────────────────────
+  release:
+    runs-on: ubuntu-latest
+    name: Create Gitea Release
+    needs: [prepare, deb]
+    if: needs.prepare.outputs.is_release == 'true'
+    steps:
+      - name: Download .deb
+        uses: actions/download-artifact@v3
+        with:
+          name: ${{ needs.prepare.outputs.deb }}
+
+      # Direct API calls: gitea.com/actions/release-action declares
+      # `runs: using: go`, so it needs a Go toolchain in this job and cannot
+      # be pinned — the repo has no tags or releases.
+      - name: Create Release
+        env:
+          API: ${{ env.GITEA_URL }}/api/v1/repos/${{ github.repository }}
+          TOKEN: ${{ secrets.GITEA_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          DEB: ${{ needs.prepare.outputs.deb }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          test -n "$TOKEN" || { echo "missing secret GITEA_TOKEN"; exit 1; }
+          AUTH="Authorization: token ${TOKEN}"
+
+          # Parsers must not fail the job on their own: `sed -n 1p` reads to EOF
+          # (no SIGPIPE under pipefail) and `|| true` covers the no-match case.
+          # The explicit `test -n "$RELEASE_ID"` below is what fails the job.
+          first_id() { grep -oE '"id":[[:space:]]*[0-9]+' | sed -n 1p | tr -dc '0-9'; }
+
+          # Re-run friendly: reuse the release for this tag when it exists.
+          RELEASE_ID="$(curl -k -s -H "$AUTH" "${API}/releases/tags/${TAG}" | first_id || true)"
+          if [ -z "$RELEASE_ID" ]; then
+            # JSON + terminator stay at the block's base indent so YAML strips
+            # them to column 0, where the heredoc needs them.
+            cat > release.json <<EOF
+          {"tag_name":"${TAG}","target_commitish":"${GITHUB_SHA}","name":"v${VERSION}","body":"Cogitor-IoT v${VERSION}\n\n**Install:**\n\`\`\`\nsudo dpkg -i ${DEB}\nsudo apt-get install -f\n\`\`\`\n\nAfter installation open \`http://<host>:8080\` to run the setup wizard."}
+          EOF
+            RELEASE_ID="$(curl -k -sSf -X POST -H "$AUTH" -H 'Content-Type: application/json' \
+              --data-binary @release.json "${API}/releases" | first_id)"
+          fi
+          test -n "$RELEASE_ID" || { echo "no release id for ${TAG}"; exit 1; }
+          echo "release id ${RELEASE_ID}"
+
+          # Drop an asset of the same name from an earlier run before uploading.
+          # One JSON object per line, so a name match can never select a
+          # neighbouring asset's id.
+          STALE_IDS="$(curl -k -s -H "$AUTH" "${API}/releases/${RELEASE_ID}/assets" \
+            | sed -E 's/\},[[:space:]]*\{/}\n{/g' \
+            | grep -E "\"name\":[[:space:]]*\"${DEB}\"" \
+            | grep -oE '"id":[[:space:]]*[0-9]+' | tr -dc '0-9\n' || true)"
+          for id in $STALE_IDS; do
+            curl -k -s -X DELETE -H "$AUTH" "${API}/releases/${RELEASE_ID}/assets/${id}" > /dev/null
+          done
+
+          curl -k -sSf -X POST -H "$AUTH" --form "attachment=@${DEB}" \
+            "${API}/releases/${RELEASE_ID}/assets?name=${DEB}" > /dev/null
+          echo "attached ${DEB} to release ${TAG}"

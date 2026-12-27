@@ -163,6 +163,10 @@
 - `/readyz` checks DB + MQTT but not external dependencies (SMTP, Google OAuth)
 - Add dependency-specific health endpoints
 
+### [P3] Mirror the pipeline split to GitHub Actions
+- `.github/workflows/build-deb.yml` still builds and releases on its own, with `go-version-file: go.mod` and artifact v4, while `.gitea/workflows/` now splits CI / release / deploy
+- Confirm the Gitea → GitHub mirror is still configured before touching it; if it is not, delete the copy instead of syncing it
+
 ---
 
 ## Features / UX
@@ -218,7 +222,7 @@
 
 | Priority | Count | Focus |
 |----------|-------|-------|
-| P0 | 5 | Security vulnerabilities that must be fixed before production |
+| P0 | 4 | Security vulnerabilities that must be fixed before production |
 | P1 | 12 | Reliability, performance, and UX issues affecting users |
-| P2 | 14 | Scalability, operational readiness, missing features |
-| P3 | 8 | Nice-to-have improvements, code quality |
+| P2 | 16 | Scalability, operational readiness, missing features |
+| P3 | 10 | Nice-to-have improvements, code quality |

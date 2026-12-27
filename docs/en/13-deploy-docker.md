@@ -7,7 +7,7 @@ Ways to run the same image:
 - **Docker Hub** — prebuilt multi-arch image `darvik80/cogitor-iot`, no repository or build tools needed on the host (see [From Docker Hub](#from-docker-hub));
 - **Docker Compose** — root `docker-compose.yml` (service `platform`, optional `nodered`), ports and host folders in `.env`;
 - **`docker run`** — any host, local build;
-- **Gitea CI** — `.gitea/workflows/deploy-docker.yml` rebuilds and recreates the container on push to `master` (Synology runner).
+- **Gitea CI** — `.gitea/workflows/deploy.yml` with `target=docker` rebuilds the image and recreates the container on the Synology runner; it starts only by hand, with a confirmation.
 
 Production on VPS uses systemd instead — see [12-deploy-vds.md](12-deploy-vds.md).
 
@@ -54,11 +54,11 @@ Image facts (`Dockerfile`, `docker-entrypoint.sh`):
 
 ## From Docker Hub
 
-The image is published by `.gitea/workflows/deploy-docker-hub.yml` (see [Docker Hub publishing](#docker-hub-publishing)):
+The image is published by `.gitea/workflows/release.yml` (see [Docker Hub publishing](#docker-hub-publishing)):
 
 | Tag | Content |
 |---|---|
-| `darvik80/cogitor-iot:latest` | last build of `master` |
+| `darvik80/cogitor-iot:latest` | newest release tag (prerelease tags like `2.1.0-rc1` do not move it) |
 | `darvik80/cogitor-iot:X.Y.Z` | release `vX.Y.Z` — pin this in production |
 
 Platforms: `linux/amd64`, `linux/arm64` (Docker picks the right one; Synology on ARM, Raspberry Pi 64-bit work as is).
@@ -223,15 +223,17 @@ Put the files into `<host etc dir>/certs/mqtt/` (or let the wizard generate them
 
 ## Synology NAS + Gitea CI
 
-`.gitea/workflows/deploy-docker.yml` runs on **push to `master`** and on **workflow_dispatch**, in one job on the NAS runner (the image is built where the container runs):
+`.gitea/workflows/deploy.yml` with `target=docker` runs **only on workflow_dispatch** — a push to `master` builds and tests, it no longer recreates a container. The first step refuses to continue unless the `confirm` input repeats the container name, so a mis-clicked run button cannot touch the host. Then, in one job on the NAS runner (the image is built where the container runs):
 
 1. Prints the effective settings (handy to check that variables were picked up).
-2. Builds `localhost/<container>:latest` with `--pull`, `VERSION` (from `version.txt`) and `COMMIT` (short SHA).
-3. Recreates the container with `--restart unless-stopped`, publishing all four ports and mounting `<COGITOR_HOST_DIR>/data` → `/opt/cogitor-iot/lib`, `<COGITOR_HOST_DIR>/etc` → `/opt/cogitor-iot/etc`. Docker creates missing host folders.
-4. Waits until the container healthcheck reports `healthy` (up to 2 min, stops early on `unhealthy`); otherwise prints the last 100 log lines and fails.
+2. Builds `localhost/<container>:latest` and `localhost/<container>:<version>` with `--pull`, `VERSION` (from `version.txt`) and `COMMIT` (short SHA).
+3. Recreates the container with `--restart unless-stopped`, publishing all five ports and mounting `<COGITOR_HOST_DIR>/data` → `/opt/cogitor-iot/lib`, `<COGITOR_HOST_DIR>/etc` → `/opt/cogitor-iot/etc`. Docker creates missing host folders.
+4. Waits until the container healthcheck reports `healthy` (up to 2 min, stops early on `unhealthy`), rechecks after 30 s, otherwise prints the last 100 log lines and fails.
 5. Prunes dangling images.
 
-Runs are serialized (`concurrency`), so two quick pushes never race on `docker rm` / `docker run`. The job uses `runs-on: ubuntu-latest` — that label must point to the runner on the Docker host itself.
+Runs are serialized per target (`concurrency`), so two quick runs never race on `docker rm` / `docker run`. The job uses `runs-on: ubuntu-latest` — that label must point to the runner on the Docker host itself.
+
+Why the image is built here instead of pulled: the NAS deployment is the one that runs most often, and building from the checked-out ref keeps it independent of Docker Hub availability. `release.yml` publishes the same `Dockerfile` to the Hub for every other host.
 
 **Runner requirement.** Recent Gitea runner versions give container jobs a Docker *proxy* instead of the daemon socket and remove everything created through it when the job ends. The job then succeeds, but the log ends with `removing container cogitor-iot the job left behind` and the container is gone (the image stays). Mount the real socket in the runner's `config.yaml` and restart the runner:
 
@@ -250,6 +252,7 @@ Override anything with **repository variables** (Settings → Actions → Variab
 |---|---|---|
 | `COGITOR_CONTAINER_NAME` | `cogitor-iot` | Container and image name |
 | `COGITOR_HTTP_PORT` | `9083` | Host port → 8080 |
+| `COGITOR_METRICS_PORT` | `9102` | Host port → 9102 (`/metrics`) |
 | `COGITOR_MQTT_PORT` | `1883` | Host port → 1883 (+ `MQTT_PUBLIC_PORT`) |
 | `COGITOR_MQTT_WS_PORT` | `8083` | Host port → 8083 (+ `MQTT_WS_PUBLIC_PORT`) |
 | `COGITOR_MQTT_TLS_PORT` | `8883` | Host port → 8883 (+ `MQTT_TLS_PUBLIC_PORT`) |
@@ -263,15 +266,16 @@ Dashboard: `http://<nas-ip>:9083` · MQTT: `<nas-ip>:1883`.
 
 Deploying the published image: [From Docker Hub](#from-docker-hub).
 
-`.gitea/workflows/deploy-docker-hub.yml` builds the same `Dockerfile` with buildx + QEMU on the `devops.local` runner:
+`release.yml` builds the same `Dockerfile` with buildx + QEMU on the `devops.local` runner. The version comes from the tag, and `version.txt` has to equal it — otherwise the run stops before building, so an image and a `.deb` can never disagree.
 
 | Trigger | Tags pushed |
 |---|---|
-| push to `master` | `latest` |
-| push of tag `vX.Y.Z` | `X.Y.Z` (and `version.txt` value if it differs) |
-| workflow_dispatch on another branch | none — build only |
+| push of tag `vX.Y.Z` | `X.Y.Z`, plus `latest` unless the tag carries a prerelease suffix |
+| workflow_dispatch (any branch) | none — build only |
 
-Secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` (Hub access token). Variables: `DOCKERHUB_IMAGE` (default `darvik80/cogitor-iot`), `DOCKER_PLATFORMS` (default `linux/amd64,linux/arm64`; arm64 needs a runner allowed to run privileged QEMU/binfmt — set `linux/amd64` if it is not).
+A push to `master` publishes nothing: the rolling Hub `latest` used to move with it, so a merge that broke afterwards could still be pulled by another host.
+
+Secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` (Hub access token). Variables: `DOCKERHUB_IMAGE` (default `darvik80/cogitor-iot`), `DOCKER_PLATFORMS` (default `linux/amd64,linux/arm64`; arm64 needs a runner allowed to run privileged QEMU/binfmt — set `linux/amd64` if it is not). The Hub repository under the new name does not exist yet (older images are `darvik80/iot-platform`); the first release tag creates it on push.
 
 ### Manual rebuild
 

@@ -1,0 +1,247 @@
+name: Deploy
+
+# Deploys are never automatic anymore. A push to master runs ci.yml and stops;
+# a release tag produces artifacts through release.yml. This file is the only
+# path to a live host, and it only starts when a person runs it.
+#
+# Both targets repeat the host/container identity in a `confirm` input, so a
+# mis-click on the wrong run button cannot install anything:
+#
+#   docker — recreate the container on the NAS runner. The image is built where
+#            it runs (this runner is the Docker host); confirm = container name.
+#   vds    — install an already published .deb from the cogitor-products
+#            registry on the VPS over SSH; confirm = the deploy host.
+#
+# Secrets: COGITOR_DEPLOY_HOST, COGITOR_DEPLOY_USER, COGITOR_DEPLOY_SSH_KEY,
+#          DEB_GITEA_TOKEN. Variables: see docs/en/13-deploy-docker.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Where to deploy"
+        type: choice
+        required: true
+        default: "docker"
+        options:
+          - docker
+          - vds
+      version:
+        description: "Version for the vds target (registry slot, e.g. 2.0.0)"
+        required: false
+        default: ""
+      confirm:
+        description: "Repeat the container name (docker) or host (vds) to proceed"
+        type: string
+        required: true
+
+concurrency:
+  group: deploy-${{ github.event.inputs.target }}
+  cancel-in-progress: false
+
+env:
+  GITEA_URL: ${{ vars.GITEA_INTERNAL_URL || 'http://gitea:3000' }}
+  PRODUCTS_OWNER: ${{ vars.PRODUCTS_OWNER || 'Cogitor' }}
+  PRODUCTS_REPO: ${{ vars.PRODUCTS_REPO || 'cogitor-products' }}
+  CONTAINER_NAME: ${{ vars.COGITOR_CONTAINER_NAME || 'cogitor-iot' }}
+  SERVICE_NAME: cogitor-iot
+  # Host ports → container ports 8080 / 9102 / 1883 / 8083 / 8883.
+  COGITOR_HTTP_PORT: ${{ vars.COGITOR_HTTP_PORT || '9083' }}
+  COGITOR_METRICS_PORT: ${{ vars.COGITOR_METRICS_PORT || '9102' }}
+  COGITOR_MQTT_PORT: ${{ vars.COGITOR_MQTT_PORT || '1883' }}
+  COGITOR_MQTT_WS_PORT: ${{ vars.COGITOR_MQTT_WS_PORT || '8083' }}
+  COGITOR_MQTT_TLS_PORT: ${{ vars.COGITOR_MQTT_TLS_PORT || '8883' }}
+  # Host directory with data/ (→ /opt/cogitor-iot/lib) and etc/ (→ /opt/cogitor-iot/etc).
+  COGITOR_HOST_DIR: ${{ vars.COGITOR_HOST_DIR || '/volume1/docker/cogitor-iot' }}
+  # Optional; empty values are not passed so config.yml from the setup wizard applies.
+  PUBLIC_BASE_URL: ${{ vars.PUBLIC_BASE_URL }}
+  BROKER_HOST_PUBLIC: ${{ vars.BROKER_HOST_PUBLIC }}
+  MQTT_WS_PUBLIC_URL: ${{ vars.MQTT_WS_PUBLIC_URL }}
+  TIMEZONE: ${{ vars.TIMEZONE }}
+  # Synology's Docker daemon rejects newer client API versions.
+  DOCKER_API_VERSION: ${{ vars.DOCKER_API_VERSION || '1.43' }}
+
+jobs:
+  # ── Synology NAS / Docker host ─────────────────────────────────────
+  docker:
+    name: Deploy on the NAS
+    if: github.event.inputs.target == 'docker'
+    # Must be the runner on the Docker host itself: the image is built and run
+    # there. Gitea runner routes job containers' Docker access through a proxy
+    # that removes every container the job created once it finishes, so the
+    # runner config must mount the real socket — see docs/en/13-deploy-docker.md.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm the target
+        env:
+          CONFIRM: ${{ github.event.inputs.confirm }}
+          EXPECT: ${{ env.CONTAINER_NAME }}
+        run: |
+          [ "$CONFIRM" = "$EXPECT" ] || {
+            echo "confirm='$CONFIRM' does not name the container this job recreates ('$EXPECT')" >&2
+            exit 1
+          }
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show effective settings
+        run: |
+          echo "runner    : $(hostname)"
+          docker info --format 'daemon    : {{.Name}} ({{.OperatingSystem}}, docker {{.ServerVersion}})'
+          echo "container : $CONTAINER_NAME"
+          echo "ports     : http $COGITOR_HTTP_PORT, metrics $COGITOR_METRICS_PORT, mqtt $COGITOR_MQTT_PORT, ws $COGITOR_MQTT_WS_PORT, tls $COGITOR_MQTT_TLS_PORT"
+          echo "host dir  : $COGITOR_HOST_DIR/{data,etc}"
+          echo "public url: ${PUBLIC_BASE_URL:-<config.yml>}, broker host: ${BROKER_HOST_PUBLIC:-<config.yml>}, tz: ${TIMEZONE:-<config.yml>}"
+
+      - name: Build image
+        run: |
+          VERSION="$(tr -d '[:space:]' < version.txt)"
+          COMMIT="$(git rev-parse --short HEAD)"
+          docker build --pull \
+            --build-arg VERSION="$VERSION" --build-arg COMMIT="$COMMIT" \
+            -t "localhost/$CONTAINER_NAME:latest" \
+            -t "localhost/$CONTAINER_NAME:$VERSION" .
+          echo "built $VERSION ($COMMIT)"
+
+      - name: Recreate container
+        run: |
+          set -- \
+            -d \
+            --name "$CONTAINER_NAME" \
+            --restart unless-stopped \
+            -p "$COGITOR_HTTP_PORT:8080" \
+            -p "$COGITOR_METRICS_PORT:9102" \
+            -p "$COGITOR_MQTT_PORT:1883" \
+            -p "$COGITOR_MQTT_WS_PORT:8083" \
+            -p "$COGITOR_MQTT_TLS_PORT:8883" \
+            -e "MQTT_PUBLIC_PORT=$COGITOR_MQTT_PORT" \
+            -e "MQTT_WS_PUBLIC_PORT=$COGITOR_MQTT_WS_PORT" \
+            -e "MQTT_TLS_PUBLIC_PORT=$COGITOR_MQTT_TLS_PORT" \
+            -v "$COGITOR_HOST_DIR/data:/opt/cogitor-iot/lib" \
+            -v "$COGITOR_HOST_DIR/etc:/opt/cogitor-iot/etc"
+          for v in PUBLIC_BASE_URL BROKER_HOST_PUBLIC MQTT_WS_PUBLIC_URL TIMEZONE; do
+            eval "val=\${$v}"
+            if [ -n "$val" ]; then set -- "$@" -e "$v=$val"; fi
+          done
+          docker rm -f "$CONTAINER_NAME" 2>/dev/null || true
+          docker run "$@" "localhost/$CONTAINER_NAME:latest"
+
+      - name: Wait for healthy
+        run: |
+          state() { docker inspect -f '{{.State.Status}} restarts={{.RestartCount}} health={{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$CONTAINER_NAME" 2>/dev/null || echo missing; }
+          ok=0
+          for i in $(seq 1 40); do
+            s="$(state)"; echo "$s"
+            case "$s" in
+              "running restarts=0 health=healthy") ok=1; break ;;
+              missing|exited*|dead*|*restarts=[1-9]*|*health=unhealthy*) break ;;
+            esac
+            sleep 3
+          done
+          if [ "$ok" = 1 ]; then
+            # Healthy once is not enough: make sure it stays up.
+            sleep 30
+            s="$(state)"; echo "after 30s: $s"
+            [ "$s" = "running restarts=0 health=healthy" ] || ok=0
+          fi
+          docker ps -a --filter "name=^/${CONTAINER_NAME}$" --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+          if [ "$ok" != 1 ]; then
+            docker logs --tail 100 "$CONTAINER_NAME" || true
+            exit 1
+          fi
+
+      - name: Prune dangling images
+        if: always()
+        run: docker image prune -f >/dev/null || true
+
+  # ── VPS / systemd ──────────────────────────────────────────────────
+  vds:
+    name: Install .deb on the VPS
+    if: github.event.inputs.target == 'vds'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm the target
+        env:
+          CONFIRM: ${{ github.event.inputs.confirm }}
+          HOST: ${{ secrets.COGITOR_DEPLOY_HOST }}
+        run: |
+          test -n "$HOST" || { echo "missing secret COGITOR_DEPLOY_HOST"; exit 1; }
+          [ "$CONFIRM" = "$HOST" ] || {
+            echo "confirm='$CONFIRM' does not name the deploy host" >&2
+            exit 1
+          }
+
+      - name: Resolve version
+        id: deb
+        env:
+          VERSION: ${{ github.event.inputs.version }}
+        run: |
+          test -n "$VERSION" || { echo "the vds target deploys a published version; fill in the version input" >&2; exit 1; }
+          case "$VERSION" in
+            *[!0-9A-Za-z.+-]*) echo "unexpected version '$VERSION'" >&2; exit 1 ;;
+          esac
+          echo "deb=cogitor-iot_${VERSION}_amd64.deb" >> "$GITHUB_OUTPUT"
+
+      # The .deb comes from the registry, not from a build in this run: what is
+      # installed on the host is exactly what release.yml published and CI tested.
+      - name: Download .deb
+        env:
+          TOKEN: ${{ secrets.DEB_GITEA_TOKEN }}
+          DEB: ${{ steps.deb.outputs.deb }}
+          VERSION: ${{ github.event.inputs.version }}
+          BASE: ${{ env.GITEA_URL }}/api/packages/${{ env.PRODUCTS_OWNER }}/generic/${{ env.PRODUCTS_REPO }}
+        run: |
+          test -n "$TOKEN" || { echo "missing secret DEB_GITEA_TOKEN"; exit 1; }
+          curl -k -sSfL -H "Authorization: token ${TOKEN}" -o "$DEB" "${BASE}/${VERSION}/${DEB}"
+          # A truncated upload or a renamed artifact would install nothing, or
+          # the wrong thing: read the package metadata before touching the host.
+          dpkg-deb --info "$DEB" | grep -q "^Package: cogitor-iot$" || {
+            echo "$DEB is not a cogitor-iot debian archive" >&2; exit 1
+          }
+          ls -lh "$DEB"
+
+      - name: Install SSH key
+        env:
+          SSH_KEY: ${{ secrets.COGITOR_DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.COGITOR_DEPLOY_HOST }}
+        run: |
+          test -n "$SSH_KEY" || { echo "missing secret COGITOR_DEPLOY_SSH_KEY"; exit 1; }
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keygen -lf ~/.ssh/id_ed25519 || { echo "ERROR: invalid key format"; exit 1; }
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Upload .deb and install
+        env:
+          HOST: ${{ secrets.COGITOR_DEPLOY_HOST }}
+          USER: ${{ secrets.COGITOR_DEPLOY_USER }}
+          DEB: ${{ steps.deb.outputs.deb }}
+          SERVICE: ${{ env.SERVICE_NAME }}
+        run: |
+          test -n "$HOST" && test -n "$USER" || { echo "missing COGITOR_DEPLOY_HOST / COGITOR_DEPLOY_USER"; exit 1; }
+          SSH="ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          SCP="scp -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          $SCP "$DEB" "$USER@$HOST:/tmp/${DEB}"
+          $SSH "$USER@$HOST" "sudo dpkg -i /tmp/${DEB} && sudo apt-get install -f -y && rm -f /tmp/${DEB}"
+
+      - name: Wait for the service
+        env:
+          HOST: ${{ secrets.COGITOR_DEPLOY_HOST }}
+          USER: ${{ secrets.COGITOR_DEPLOY_USER }}
+          SERVICE: ${{ env.SERVICE_NAME }}
+        run: |
+          SSH="ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          # postinst restarts the unit; give it time, then require both systemd
+          # and the health endpoint to agree before calling the deploy done.
+          status=0
+          for i in $(seq 1 10); do
+            if $SSH "$USER@$HOST" "systemctl is-active --quiet $SERVICE && curl -fsS --max-time 5 http://127.0.0.1:8080/healthz >/dev/null"; then
+              status=1; break
+            fi
+            sleep 5
+          done
+          $SSH "$USER@$HOST" "systemctl status --no-pager --lines=20 $SERVICE" || true
+          [ "$status" = 1 ] || { echo "$SERVICE did not come up on the host" >&2; exit 1; }
+          echo "deploy ok"

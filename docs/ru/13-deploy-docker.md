@@ -7,7 +7,7 @@
 - **Docker Hub** — готовый multi-arch образ `darvik80/cogitor-iot`, на хосте не нужны ни репозиторий, ни инструменты сборки (см. [Из Docker Hub](#из-docker-hub));
 - **Docker Compose** — корневой `docker-compose.yml` (сервис `platform`, опционально `nodered`), порты и папки хоста в `.env`;
 - **`docker run`** — на любом хосте, локальная сборка;
-- **Gitea CI** — `.gitea/workflows/deploy-docker.yml` пересобирает образ и пересоздаёт контейнер при push в `master` (раннер на Synology).
+- **Gitea CI** — `.gitea/workflows/deploy.yml` с `target=docker` пересобирает образ и пересоздаёт контейнер на раннере Synology; запускается только вручную и с подтверждением.
 
 Продакшн на VPS работает через systemd — см. [12-deploy-vds.md](12-deploy-vds.md).
 
@@ -54,11 +54,11 @@ docker build -t localhost/cogitor-iot:latest .
 
 ## Из Docker Hub
 
-Образ публикует `.gitea/workflows/deploy-docker-hub.yml` (см. [Публикация в Docker Hub](#публикация-в-docker-hub)):
+Образ публикует `.gitea/workflows/release.yml` (см. [Публикация в Docker Hub](#публикация-в-docker-hub)):
 
 | Тег | Содержимое |
 |---|---|
-| `darvik80/cogitor-iot:latest` | последняя сборка `master` |
+| `darvik80/cogitor-iot:latest` | последний релизный тег (теги вида `2.1.0-rc1` его не сдвигают) |
 | `darvik80/cogitor-iot:X.Y.Z` | релиз `vX.Y.Z` — в продакшене закрепляйте его |
 
 Платформы: `linux/amd64`, `linux/arm64` (Docker сам выберет нужную; Synology на ARM и 64-битный Raspberry Pi работают как есть).
@@ -223,15 +223,17 @@ docker run -d --name cogitor-iot --restart unless-stopped \
 
 ## Synology NAS + Gitea CI
 
-`.gitea/workflows/deploy-docker.yml` запускается на **push в `master`** и вручную (**workflow_dispatch**), одним джобом на раннере NAS (образ собирается там же, где работает контейнер):
+`.gitea/workflows/deploy.yml` с `target=docker` запускается **только вручную** (**workflow_dispatch**) — push в `master` теперь собирает и тестирует, но контейнер не трогает. Первый шаг отказывается продолжать, если в поле `confirm` не повторено имя контейнера, так что случайная кнопка «Run workflow» до хоста не дойдёт. Дальше — один джоб на раннере NAS (образ собирается там же, где работает контейнер):
 
 1. Печатает итоговые настройки (удобно проверить, что переменные подхватились).
-2. Собирает `localhost/<контейнер>:latest` с `--pull`, `VERSION` (из `version.txt`) и `COMMIT` (короткий SHA).
-3. Пересоздаёт контейнер с `--restart unless-stopped`, публикует все четыре порта и монтирует `<COGITOR_HOST_DIR>/data` → `/opt/cogitor-iot/lib`, `<COGITOR_HOST_DIR>/etc` → `/opt/cogitor-iot/etc`. Отсутствующие папки Docker создаёт сам.
-4. Ждёт, пока healthcheck контейнера станет `healthy` (до 2 мин, на `unhealthy` прекращает ждать сразу); иначе печатает последние 100 строк лога и падает.
+2. Собирает `localhost/<контейнер>:latest` и `localhost/<контейнер>:<версия>` с `--pull`, `VERSION` (из `version.txt`) и `COMMIT` (короткий SHA).
+3. Пересоздаёт контейнер с `--restart unless-stopped`, публикует все пять портов и монтирует `<COGITOR_HOST_DIR>/data` → `/opt/cogitor-iot/lib`, `<COGITOR_HOST_DIR>/etc` → `/opt/cogitor-iot/etc`. Отсутствующие папки Docker создаёт сам.
+4. Ждёт, пока healthcheck контейнера станет `healthy` (до 2 мин, на `unhealthy` прекращает ждать сразу), перепроверяет через 30 с; иначе печатает последние 100 строк лога и падает.
 5. Удаляет «висячие» образы.
 
-Запуски идут строго по одному (`concurrency`), поэтому два быстрых push не столкнутся на `docker rm` / `docker run`. Джоб использует `runs-on: ubuntu-latest` — эта метка должна вести на раннер на самом Docker-хосте.
+Запуски идут строго по одному на цель (`concurrency`), поэтому два быстрых запуска не столкнутся на `docker rm` / `docker run`. Джоб использует `runs-on: ubuntu-latest` — эта метка должна вести на раннер на самом Docker-хосте.
+
+Почему образ собирается здесь, а не тянется с Hub: это самый частый деплой, и сборка из проверенного ref не зависит от доступности Docker Hub. `release.yml` публикует тот же `Dockerfile` для остальных хостов.
 
 **Требование к раннеру.** Новые версии Gitea runner дают контейнерным джобам не сокет демона, а Docker-*прокси* и после окончания джоба удаляют всё, что через него создано. Джоб при этом зелёный, но в конце лога видно `removing container cogitor-iot the job left behind`, и контейнера нет (образ остаётся). Смонтируйте настоящий сокет в `config.yaml` раннера и перезапустите раннер:
 
@@ -250,6 +252,7 @@ container:
 |---|---|---|
 | `COGITOR_CONTAINER_NAME` | `cogitor-iot` | Имя контейнера и образа |
 | `COGITOR_HTTP_PORT` | `9083` | Порт хоста → 8080 |
+| `COGITOR_METRICS_PORT` | `9102` | Порт хоста → 9102 (`/metrics`) |
 | `COGITOR_MQTT_PORT` | `1883` | Порт хоста → 1883 (+ `MQTT_PUBLIC_PORT`) |
 | `COGITOR_MQTT_WS_PORT` | `8083` | Порт хоста → 8083 (+ `MQTT_WS_PUBLIC_PORT`) |
 | `COGITOR_MQTT_TLS_PORT` | `8883` | Порт хоста → 8883 (+ `MQTT_TLS_PUBLIC_PORT`) |
@@ -263,15 +266,16 @@ container:
 
 Развёртывание опубликованного образа: [Из Docker Hub](#из-docker-hub).
 
-`.gitea/workflows/deploy-docker-hub.yml` собирает тот же `Dockerfile` через buildx + QEMU на раннере `devops.local`:
+`release.yml` собирает тот же `Dockerfile` через buildx + QEMU на раннере `devops.local`. Версия берётся из тега, и `version.txt` обязан ей соответствовать — иначе запуск останавливается до сборки, и образ с пакетом не могут разойтись.
 
 | Событие | Публикуемые теги |
 |---|---|
-| push в `master` | `latest` |
-| push тега `vX.Y.Z` | `X.Y.Z` (и значение из `version.txt`, если отличается) |
-| workflow_dispatch на другой ветке | никаких — только сборка |
+| push тега `vX.Y.Z` | `X.Y.Z`, плюс `latest`, если в теге нет префикса релиза (`-rc1` и т.п.) |
+| workflow_dispatch на любой ветке | никаких — только сборка |
 
-Секреты: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` (access token Docker Hub). Переменные: `DOCKERHUB_IMAGE` (по умолчанию `darvik80/cogitor-iot`), `DOCKER_PLATFORMS` (по умолчанию `linux/amd64,linux/arm64`; для arm64 раннеру нужен привилегированный QEMU/binfmt — если его нет, задайте `linux/amd64`).
+Push в `master` не публикует ничего: раньше `latest` сдвигался вместе с ним, и хосты могли стянуть сборку, оказавшуюся нерабочей.
+
+Секреты: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` (access token Docker Hub). Переменные: `DOCKERHUB_IMAGE` (по умолчанию `darvik80/cogitor-iot`), `DOCKER_PLATFORMS` (по умолчанию `linux/amd64,linux/arm64`; для arm64 раннеру нужен привилегированный QEMU/binfmt — если его нет, задайте `linux/amd64`). Репозиторий Hub под новым именем ещё не создан (старые образы лежат в `darvik80/iot-platform`); первый релизный тег создаст его при push.
 
 ### Ручная пересборка
 

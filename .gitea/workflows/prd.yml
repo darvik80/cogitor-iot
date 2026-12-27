@@ -1,11 +1,14 @@
 # Gitea Actions — docs → PRD review repo sync
 #
-# Syncs the configured source folder (default: docs/) to the global
+# Mirrors the configured source folder (default: docs/) into the global
 # prd-review repository under the configured target subfolder.
 #
 # Trigger: push to master when source-folder files change.
 # Auth: requires a Gitea token in the repo secret PRD_SYNC_TOKEN
 #       (user with write access to the target repo).
+#
+# Everything configurable is a repository variable, so the workflow file does
+# not carry hosts or paths.
 
 name: Sync docs → prd-review
 
@@ -18,20 +21,18 @@ on:
   workflow_dispatch:
     inputs:
       source_dir:
-        description: "Source directory in this repo"
+        description: "Source directory in this repo (default: variable PRD_SOURCE_DIR)"
         required: false
-        default: "docs"
+        default: ""
       target_subdir:
-        description: "Target subdirectory in the destination repo"
-        required: true
-        default: "cogitor-iot"
+        description: "Target subdirectory in the destination repo (default: variable PRD_TARGET_SUBDIR)"
+        required: false
+        default: ""
 
 env:
-  # ── configurable paths ──────────────────────────────────────────
-  SOURCE_DIR: "docs"                       # folder in THIS repo to sync
-  TARGET_REPO: "gitea:3000/Cogitor/prd-review.git"
-  TARGET_SUBDIR: "cogitor-iot"         # subfolder inside target repo
-  # ─────────────────────────────────────────────────────────────────
+  SOURCE_DIR: ${{ vars.PRD_SOURCE_DIR || 'docs' }}
+  TARGET_REPO: ${{ vars.PRD_TARGET_REPO || 'gitea:3000/Cogitor/prd-review.git' }}
+  TARGET_SUBDIR: ${{ vars.PRD_TARGET_SUBDIR || 'cogitor-iot' }}
 
 jobs:
   sync-docs:
@@ -45,13 +46,28 @@ jobs:
           path: src
           fetch-depth: 1
 
-      # ── 2. Resolve effective paths (dispatch overrides) ─────────
+      # ── 2. Resolve and validate paths ───────────────────────────
       - name: Resolve paths
         id: vars
+        env:
+          SRC_INPUT: ${{ github.event.inputs.source_dir }}
+          TGT_INPUT: ${{ github.event.inputs.target_subdir }}
         run: |
-          SRC="${{ github.event.inputs.source_dir || env.SOURCE_DIR }}"
-          TGT="${{ github.event.inputs.target_subdir || env.TARGET_SUBDIR }}"
-          echo "source_dir=${SRC}"   >> "$GITHUB_OUTPUT"
+          # Dispatch inputs are operator text. They reach the shell through env
+          # only, never as `${{ }}` inside the script, and they must look like a
+          # relative path — the sync step deletes what it resolves to.
+          SRC="${SRC_INPUT:-$SOURCE_DIR}"
+          TGT="${TGT_INPUT:-$TARGET_SUBDIR}"
+          for v in SRC TGT; do
+            val="${!v}"
+            case "$val" in
+              ""|/*|*..*|*" "*|*[!A-Za-z0-9._/-]*)
+                echo "refusing '$val' as $v (want a plain relative path)" >&2
+                exit 1 ;;
+            esac
+          done
+          test -d "src/$SRC" || { echo "no such directory in this repo: $SRC" >&2; exit 1; }
+          echo "source_dir=${SRC}"    >> "$GITHUB_OUTPUT"
           echo "target_subdir=${TGT}" >> "$GITHUB_OUTPUT"
           echo "Source dir : ${SRC}"
           echo "Target dir : ${TGT}"
@@ -61,26 +77,30 @@ jobs:
         env:
           PRD_TOKEN: ${{ secrets.PRD_SYNC_TOKEN }}
         run: |
+          test -n "$PRD_TOKEN" || { echo "missing secret PRD_SYNC_TOKEN"; exit 1; }
           git clone --depth 1 \
             "http://x-access-token:${PRD_TOKEN}@${TARGET_REPO}" \
             dest
 
       # ── 4. Sync source → target ─────────────────────────────────
       - name: Sync docs to target
+        env:
+          DEST: dest/${{ steps.vars.outputs.target_subdir }}
+          SRC: src/${{ steps.vars.outputs.source_dir }}
         run: |
-          DEST="dest/${{ steps.vars.outputs.target_subdir }}"
-          mkdir -p "${DEST}"
-
-          # Remove old content (except .git) then copy fresh
-          find "${DEST}" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
-
-          # Copy source folder contents into target subdir
-          cp -a "src/${{ steps.vars.outputs.source_dir }}/." "${DEST}/"
+          # Never let an empty expansion turn this into a wipe of the clone root.
+          case "$DEST" in
+            dest|dest/|"") echo "refusing to sync into '$DEST'" >&2; exit 1 ;;
+          esac
+          mkdir -p "$DEST"
+          # Replace the content of that subfolder only, then copy fresh.
+          find "$DEST" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+          cp -a "$SRC/." "$DEST/"
 
       # ── 5. Commit & push ────────────────────────────────────────
       - name: Commit and push
         env:
-          PRD_TOKEN: ${{ secrets.PRD_SYNC_TOKEN }}
+          SUBDIR: ${{ steps.vars.outputs.target_subdir }}
         run: |
           cd dest
           git config user.name  "gitea-actions[bot]"
@@ -92,5 +112,5 @@ jobs:
             exit 0
           fi
 
-          git commit -m "sync(${GITHUB_REF_NAME}): update ${{ steps.vars.outputs.target_subdir }} from ${GITHUB_SHA::8}"
+          git commit -m "sync(${GITHUB_REF_NAME}): update ${SUBDIR} from ${GITHUB_SHA::8}"
           git push origin HEAD

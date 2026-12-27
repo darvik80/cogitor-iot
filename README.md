@@ -613,13 +613,13 @@ make build          # builds web UI + Go binary
 
 ### Cogitor VPS (`iot.cogitor.dev`)
 
-Production target is a **systemd** service (no Docker on the VPS). Infra: ansible in `devops/cogitor` (`iot.yml`). CI: [docs/en/12-deploy-vds.md](docs/en/12-deploy-vds.md) / `.gitea/workflows/deploy-vds.yml`.
+Production target is a **systemd** service (no Docker on the VPS). Infra: ansible in `devops/cogitor` (`iot.yml`). CI/CD: [docs/en/12-deploy-vds.md](docs/en/12-deploy-vds.md) — `ci.yml` gates every change, `release.yml` publishes a `v*` tag, `deploy.yml` (`target=vds`) installs it by hand.
 
 ```bash
 # on VPS (once)
 ansible-playbook -i inventory/hosts.yml iot.yml
 
-# from this repo (or Gitea on push)
+# from this repo (or deploy.yml with target=vds for a published version)
 make build-linux
 # scp + systemctl restart cogitor-iot
 ```
@@ -628,7 +628,7 @@ Dashboard: `https://iot.cogitor.dev` · MQTT: `iot.cogitor.dev:1883` · MQTT WS:
 
 ### Docker (Synology / compose)
 
-See [docs/en/13-deploy-docker.md](docs/en/13-deploy-docker.md) / `.gitea/workflows/deploy-docker.yml`.
+See [docs/en/13-deploy-docker.md](docs/en/13-deploy-docker.md) / `.gitea/workflows/deploy.yml` (`target=docker`).
 
 ### Health Checks
 

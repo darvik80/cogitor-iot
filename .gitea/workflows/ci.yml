@@ -1,0 +1,90 @@
+name: CI
+
+# Gates every change before anything can be released: Go vet + unit tests, the
+# dashboard lint/tests/build, and a real .deb build (which proves the systemd
+# unit, the control files and the ELF guard). Nothing here publishes or deploys
+# — a red run cannot reach a host, and a green run is what release.yml expects.
+#
+# Same commands as `make check`, so a local pass is a CI pass.
+#
+# Triggers: merge requests targeting master / v*, and pushes to those branches.
+
+on:
+  pull_request:
+    branches: ["master", "v*"]
+  push:
+    branches: ["master", "v*"]
+
+# A new push to the same branch or MR makes the running one pointless.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go vet + tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The toolchain comes from go.mod, not from a version pinned here, so the
+      # workflow cannot drift away from what the code requires.
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Vet
+        run: make vet
+
+      - name: Tests
+        run: make test
+
+  web:
+    name: Dashboard lint + tests + build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Lint, tests, production build
+        run: make web-check
+
+  package:
+    name: Build .deb
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build
+        run: make deb
+
+      # Kept only for inspection of this run; the artifacts that ship are built
+      # by release.yml from the tag.
+      - name: Upload artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: deb-ci
+          path: dist/*.deb
+          retention-days: 1

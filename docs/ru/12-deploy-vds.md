@@ -32,20 +32,38 @@ graph TB
 
 > **Уточнение к диаграмме**: real-time канал дашборда — WebSocket `/api/v1/ws`, а не SSE. БД может быть SQLite (по умолчанию) или PostgreSQL (`DATABASE_DRIVER=postgres`, `DATABASE_DSN`).
 
-Ниже описаны два варианта установки: ручная раскладка в `/opt/cogitor-iot` (её использует CI-workflow `deploy-vds.yml`) и [Debian-пакет](#debian-пакет) (`make deb`) со своей раскладкой.
+Ниже описаны два варианта установки: ручная раскладка в `/opt/cogitor-iot` (её ставит `deploy/remote-deploy.sh`) и [Debian-пакет](#debian-пакет) (`make deb`) со своей раскладкой.
 
 ## CI/CD pipeline
 
 ```mermaid
-graph LR
-    DEV["Разработчик<br/>push в ветку vds"] --> CI["Gitea Actions<br/>.gitea/workflows/deploy-vds.yml"]
-    CI -->|"npm ci + run build"| WEB["React SPA dist"]
-    CI -->|"go build<br/>CGO_ENABLED=0 GOOS=linux"| BIN["/bin/platform (linux/amd64)"]
-    CI -->|"scp + ssh"| VPS["VPS<br/>sudo install → /opt/.../bin/platform"]
-    CI -->|"systemctl restart"| SVC["cogitor-iot.service"]
-    CI -->|"curl /healthz"| CHECK{"200 OK?"}
-    CHECK -->|да| OK["✅ Деплой завершён"]
-    CHECK -->|нет| FAIL["❌ Провал → см. journalctl -u cogitor-iot"]
+graph TB
+    DEV["Merge request<br/>(ветка разработки)"] --> CI["ci.yml<br/>(vet, go test, lint + тесты + build дашборда, сборка .deb)"]
+    CI -->|"зелёный"| MR["merge в master<br/>(сборка, деплоя нет)"]
+    MR --> TAG["тег vX.Y.Z<br/>(version.txt = тег)"]
+
+    %% tag → артефакты
+    TAG --> REL["release.yml<br/>(одна сборка на релиз)"]
+    REL -->|"generic package"| PKG["cogitor-products<br/>(слоты latest и X.Y.Z)"]
+    REL -->|"buildx + push"| HUB["Docker Hub<br/>(X.Y.Z, latest)"]
+    REL --> GREL["Gitea Release<br/>(.deb как asset)"]
+
+    %% артефакты → хосты (только вручную)
+    PKG --> DEP["deploy.yml<br/>(только workflow_dispatch + confirm)"]
+    DEP -->|"target=vds"| VPS["VPS<br/>(dpkg -i → systemctl → /healthz)"]
+    DEP -->|"target=docker"| NAS["Synology<br/>(docker build → recreate → health)"]
+
+    style DEV fill:#16213e,stroke:#1a1a2e,color:#eee
+    style CI fill:#0f3460,stroke:#16213e,color:#eee
+    style MR fill:#16213e,stroke:#1a1a2e,color:#eee
+    style TAG fill:#16213e,stroke:#1a1a2e,color:#eee
+    style REL fill:#1a1a2e,stroke:#0f3460,color:#eee
+    style PKG fill:#0f3460,stroke:#16213e,color:#eee
+    style HUB fill:#0f3460,stroke:#16213e,color:#eee
+    style GREL fill:#0f3460,stroke:#16213e,color:#eee
+    style DEP fill:#1a1a2e,stroke:#0f3460,color:#eee
+    style VPS fill:#16213e,stroke:#1a1a2e,color:#eee
+    style NAS fill:#16213e,stroke:#1a1a2e,color:#eee
 ```
 
 ---
@@ -244,25 +262,25 @@ MQTT_WS_PUBLIC_URL=wss://iot.cogitor.dev/mqtt
 
 ## Деплой бинарника
 
-### Автоматический (Gitea CI)
+### Из CI (ручной запуск)
 
-Workflow **`.gitea/workflows/deploy-vds.yml`** — push в ветку `vds` или ручной запуск:
+Ничего не ставится на этот хост само: **`.gitea/workflows/deploy.yml`** запускается только вручную, с `target=vds` и полем `confirm`, в котором нужно повторить деплой-хост. Пакет он не собирает — скачивает `.deb`, который опубликовал `release.yml` для этой версии, и ставит его:
 
-1. Собирает web UI (`npm ci && npm run build`, Node 22)
-2. Собирает Go-бинарник (`CGO_ENABLED=0 GOOS=linux GOARCH=amd64`)
-3. `scp` бинарник + `deploy/cogitor-iot.service` на сервер, запускает `deploy/remote-deploy.sh`
-4. Устанавливает юнит, если он изменился, `systemctl restart cogitor-iot`
-5. Проверка health: `curl http://127.0.0.1:8080/healthz`
+1. Находит `cogitor-iot_<version>_amd64.deb` в слоте реестра `cogitor-products`
+2. Проверяет архив (`dpkg-deb --info`) до того, как трогать хост
+3. `scp` на сервер, `sudo dpkg -i`, `apt-get install -f`
+4. Ждёт, пока `systemctl is-active cogitor-iot` и `http://127.0.0.1:8080/healthz` не пройдут вместе
 
-> **Известная проблема**: `deploy-vds.yml` (и `build-deb.yml`) фиксируют `go-version: "1.25.x"`, тогда как `go.mod` требует `go 1.27.0`, а `Dockerfile` использует `golang:1.27-bookworm`. Если сборка падает на проверке версии Go, поднимите версию в workflow до `1.27.x` (или положитесь на автозагрузку toolchain).
+Ручная сборка (`make build-linux` + `deploy/remote-deploy.sh`, см. [Ручной деплой](#ручной-деплой)) кладёт бинарник в ту же раскладку `/opt/cogitor-iot`, но без учёта dpkg; на одном хосте выбирайте что-то одно.
 
 **Секреты Gitea:**
 
 | Секрет | Значение |
 |--------|---------|
-| `COGITOR_DEPLOY_HOST` | IP или домен сервера (`iot.cogitor.dev`) |
+| `COGITOR_DEPLOY_HOST` | IP или домен сервера (`iot.cogitor.dev`) — он же строка, которую должен повторять `confirm` |
 | `COGITOR_DEPLOY_USER` | SSH-пользователь с sudo NOPASSWD |
 | `COGITOR_DEPLOY_SSH_KEY` | Приватный ключ ed25519 (публичный в `authorized_keys`) |
+| `DEB_GITEA_TOKEN` | Доступ к пакету в реестре `cogitor-products` |
 
 ### Ручной деплой
 
@@ -306,10 +324,10 @@ mosquitto_pub -h iot.cogitor.dev -u 'product.device' -P '<token>' -t 'v1/t' -m '
 
 ## Обновление платформы
 
-При push в `vds` — CI автоматически:
-1. Собирает новый бинарник
-2. Загружает на сервер
-3. Перезапускает сервис (простой ~2 секунды)
+Релизный тег (`vX.Y.Z`) собирает и публикует `.deb`; хост обновляется только когда вручную запускается `.gitea/workflows/deploy.yml` с `target=vds` и этой версией:
+1. Скачивает опубликованный `.deb`
+2. Ставит его через `dpkg -i` (перезапуск сервиса ~2 секунды простоя)
+3. Проверяет, что юнит активен и отвечает на `/healthz`
 
 SQLite-база и данные сохраняются в `/opt/cogitor-iot/data/` — не затрагиваются при обновлении. При PostgreSQL данные хранятся на сервере БД; бэкап через `pg_dump` (см. [Эксплуатация → База данных](11-operations.md#база-данных)).
 
@@ -317,7 +335,7 @@ SQLite-база и данные сохраняются в `/opt/cogitor-iot/data
 
 ## Debian-пакет
 
-Альтернатива ручной раскладке выше: собрать `.deb` через `make deb` (запускает `deb/build.sh`, нужен Linux или WSL с `dpkg-deb`, Node и Go). CI-workflow `.gitea/workflows/build-deb.yml` собирает тот же пакет при push в `master` / теги `v*` и на тегах прикладывает его к Gitea Release.
+Альтернатива ручной раскладке выше: собрать `.deb` через `make deb` (запускает `deb/build.sh`, нужен Linux или WSL с `dpkg-deb`, Node и Go). Тот же пакет собирает `ci.yml` при каждом merge request и push, `release.yml` публикует его в реестр `cogitor-products` и прикладывает к Gitea Release на теге `v*`, а `deploy.yml` ставит опубликованную версию на VPS.
 
 ```bash
 make deb                                   # → dist/cogitor-iot_<version>_amd64.deb (версия из version.txt)
