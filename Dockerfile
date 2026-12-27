@@ -8,7 +8,9 @@
 # The ARG default is what makes the file buildable with the legacy builder
 # (DOCKER_BUILDKIT=0), which does not define BUILDPLATFORM and would otherwise
 # fail on "FROM --platform=". BuildKit overrides it, so multi-arch builds still
-# pick the real host platform.
+# pick the real host platform. A single-arch host build should not inherit this
+# default blindly: deploy.yml passes the daemon's own platform, and arm64 images
+# come from the buildx runner, not from here.
 ARG BUILDPLATFORM=linux/amd64
 FROM --platform=$BUILDPLATFORM node:26-bookworm AS web
 WORKDIR /src/web

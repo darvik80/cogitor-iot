@@ -226,7 +226,7 @@ Put the files into `<host etc dir>/certs/mqtt/` (or let the wizard generate them
 `.gitea/workflows/deploy.yml` with `target=docker` runs **only on workflow_dispatch** — a push to `master` builds and tests, it no longer recreates a container. The first step refuses to continue unless the `confirm` input repeats the container name, so a mis-clicked run button cannot touch the host. Then, in one job on the NAS runner (the image is built where the container runs):
 
 1. Prints the effective settings (handy to check that variables were picked up).
-2. Builds `localhost/<container>:latest` and `localhost/<container>:<version>` with `--pull`, `VERSION` (from `version.txt`) and `COMMIT` (short SHA).
+2. Builds `localhost/<container>:latest` and `localhost/<container>:<version>` with `--pull`, `VERSION` (from `version.txt`), `COMMIT` (short SHA) and `BUILDPLATFORM` set to the host's own architecture — the toolchain stages must not fall back to the Dockerfile default here.
 3. Recreates the container with `--restart unless-stopped`, publishing all five ports and mounting `<COGITOR_HOST_DIR>/data` → `/opt/cogitor-iot/lib`, `<COGITOR_HOST_DIR>/etc` → `/opt/cogitor-iot/etc`. Docker creates missing host folders.
 4. Waits until the container healthcheck reports `healthy` (up to 2 min, stops early on `unhealthy`), rechecks after 30 s, otherwise prints the last 100 log lines and fails.
 5. Prunes dangling images.

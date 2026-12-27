@@ -99,11 +99,19 @@ jobs:
         run: |
           VERSION="$(tr -d '[:space:]' < version.txt)"
           COMMIT="$(git rev-parse --short HEAD)"
+          # The Dockerfile pins its toolchain stages to $BUILDPLATFORM. BuildKit
+          # defines it on its own; a daemon that builds with the classic builder
+          # does not, and then the file's fallback arch is what gets used. This job
+          # builds for the machine that will run the container, so name that machine
+          # instead of relying on the fallback. arm64 images are not built here at
+          # all — release.yml produces them with buildx on the devops.local runner.
+          BUILDPLATFORM_ARG="linux/$(uname -m | sed -e 's/^x86_64$/amd64/' -e 's/^aarch64$/arm64/')"
           docker build --pull \
             --build-arg VERSION="$VERSION" --build-arg COMMIT="$COMMIT" \
+            --build-arg BUILDPLATFORM="$BUILDPLATFORM_ARG" \
             -t "localhost/$CONTAINER_NAME:latest" \
             -t "localhost/$CONTAINER_NAME:$VERSION" .
-          echo "built $VERSION ($COMMIT)"
+          echo "built $VERSION ($COMMIT) for $BUILDPLATFORM_ARG"
 
       - name: Recreate container
         run: |
