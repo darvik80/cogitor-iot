@@ -73,6 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Confirm the target
+        id: confirm
         env:
           CONFIRM: ${{ github.event.inputs.confirm }}
           EXPECT: ${{ env.CONTAINER_NAME }}
@@ -151,8 +152,11 @@ jobs:
             exit 1
           fi
 
+      # Gated on the guard, not just on always(): a rejected confirmation must
+      # leave the daemon alone, and `image prune -f` reaches every dangling image
+      # on the host, not only the ones this job could have built.
       - name: Prune dangling images
-        if: always()
+        if: always() && steps.confirm.outcome == 'success'
         run: docker image prune -f >/dev/null || true
 
   # ── VPS / systemd ──────────────────────────────────────────────────
