@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/services"
 )
 
 func TestSetupRoutesClosedWhilePlatformRuns(t *testing.T) {

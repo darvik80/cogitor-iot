@@ -1,33 +1,33 @@
-# Cogitor IoT platform. Docs: docs/en/13-deploy-docker.md
+# Cogitor-IoT. Docs: docs/en/13-deploy-docker.md
 #
 #   docker compose up -d                     # prebuilt image from Docker Hub
 #   docker compose up -d --build             # build from this checkout
 #   docker compose --profile nodered up -d   # + Node-RED
 #
-# Values below come from ./.env (IOT_*, NODERED_*, see .env.example) and are
+# Values below come from ./.env (COGITOR_*, NODERED_*, see .env.example) and are
 # used for substitution only. Platform settings go to ./platform.env.
 
 services:
   platform:
-    image: ${IOT_IMAGE:-darvik80/iot-platform:latest}
+    image: ${COGITOR_IMAGE:-darvik80/cogitor-iot:latest}
     build:
       context: .
       args:
-        VERSION: ${IOT_VERSION:-dev}
-    container_name: ${IOT_CONTAINER_NAME:-iot-platform-go}
+        VERSION: ${COGITOR_VERSION:-dev}
+    container_name: ${COGITOR_CONTAINER_NAME:-cogitor-iot}
     restart: unless-stopped
     # Host ports are configurable; container ports are fixed by the image.
     ports:
-      - "${IOT_HTTP_PORT:-8080}:8080"
-      - "${IOT_METRICS_PORT:-9102}:9102"
-      - "${IOT_MQTT_PORT:-1883}:1883"
-      - "${IOT_MQTT_WS_PORT:-8083}:8083"
-      - "${IOT_MQTT_TLS_PORT:-8883}:8883"
+      - "${COGITOR_HTTP_PORT:-8080}:8080"
+      - "${COGITOR_METRICS_PORT:-9102}:9102"
+      - "${COGITOR_MQTT_PORT:-1883}:1883"
+      - "${COGITOR_MQTT_WS_PORT:-8083}:8083"
+      - "${COGITOR_MQTT_TLS_PORT:-8883}:8883"
     environment:
       # Announce the host-side ports in device credentials / Settings.
-      MQTT_PUBLIC_PORT: ${IOT_MQTT_PORT:-1883}
-      MQTT_WS_PUBLIC_PORT: ${IOT_MQTT_WS_PORT:-8083}
-      MQTT_TLS_PUBLIC_PORT: ${IOT_MQTT_TLS_PORT:-8883}
+      MQTT_PUBLIC_PORT: ${COGITOR_MQTT_PORT:-1883}
+      MQTT_WS_PUBLIC_PORT: ${COGITOR_MQTT_WS_PORT:-8083}
+      MQTT_TLS_PUBLIC_PORT: ${COGITOR_MQTT_TLS_PORT:-8883}
     # Optional platform settings (PUBLIC_BASE_URL, JWT_SECRET, SMTP_*, ...).
     # Only variables present in the file are passed, so config.yml from the
     # setup wizard still applies to everything left out.
@@ -35,8 +35,8 @@ services:
       - path: ./platform.env
         required: false
     volumes:
-      - ${IOT_DATA_DIR:-./iot/data}:/opt/iot-platform/lib
-      - ${IOT_ETC_DIR:-./iot/etc}:/opt/iot-platform/etc
+      - ${COGITOR_DATA_DIR:-./cogitor/data}:/opt/cogitor-iot/lib
+      - ${COGITOR_ETC_DIR:-./cogitor/etc}:/opt/cogitor-iot/etc
 
   nodered:
     image: nodered/node-red:4.0

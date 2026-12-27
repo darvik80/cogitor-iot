@@ -14,7 +14,7 @@ module.exports = {
     },
   },
   editorTheme: {
-    page: { title: "Cogitor IoT — Node-RED" },
+    page: { title: "Cogitor-IoT — Node-RED" },
     header: { title: "Cogitor Automation" },
   },
   // Allow dashboard iframe (platform UI on another port).

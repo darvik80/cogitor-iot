@@ -3,7 +3,7 @@ package services
 import (
 	"testing"
 
-	"cogitor-iot-platform/internal/config"
+	"cogitor-iot/internal/config"
 )
 
 // Device logs are always stored; collect_logs (desired logsEnabled) only tells the

@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/services"
 )
 
 func (s *Server) listPluginCatalog(w http.ResponseWriter, _ *http.Request) {

@@ -24,9 +24,9 @@ import (
 	"time"
 	"unicode"
 
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/mail"
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/mail"
+	"cogitor-iot/internal/models"
 )
 
 const (
@@ -587,7 +587,7 @@ func (p *Platform) TestMonitorChannel(ctx context.Context, accountID, id int64) 
 		return err
 	}
 	// No idempotency key: repeated tests must each deliver a message.
-	return p.sendMonitorNotification(ctx, c, "Notification channel test", "test", "This is a test notification from Cogitor IoT monitoring.", "")
+	return p.sendMonitorNotification(ctx, c, "Notification channel test", "test", "This is a test notification from Cogitor-IoT monitoring.", "")
 }
 
 func monitorHistoryLimit(limit int) int {

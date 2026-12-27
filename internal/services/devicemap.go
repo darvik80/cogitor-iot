@@ -4,8 +4,8 @@ import (
 	"database/sql"
 	"errors"
 
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/protocol"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/protocol"
 )
 
 // refreshDeviceMap re-reads one device and replaces its entries in the broker

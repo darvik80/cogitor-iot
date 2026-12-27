@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/protocol"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/protocol"
 )
 
 // fakePub captures downlinks for both publish paths (full-style plain

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"regexp"
 
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
 )
 
 var slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)

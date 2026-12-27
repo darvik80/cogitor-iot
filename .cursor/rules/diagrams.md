@@ -33,7 +33,7 @@ Never use `fill:none,stroke:none` — every subgraph must be visually distinguis
 with distinct colors to enforce strict layer ordering:
 
 ```
-subgraph Platform["Cogitor IoT Platform (single Go binary)"]
+subgraph Platform["Cogitor-IoT (single Go binary)"]
     subgraph Transport["MQTT Transport"] ... end
     subgraph Core["Core Processing"] ... end
     subgraph Services["Services & Storage"] ... end

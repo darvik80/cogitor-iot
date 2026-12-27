@@ -23,10 +23,10 @@ import (
 	"github.com/plgd-dev/go-coap/v3/udp"
 	udpServer "github.com/plgd-dev/go-coap/v3/udp/server"
 
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/services"
 )
 
 // Server hosts plain UDP (:5683) and/or DTLS PSK (:5684) CoAP endpoints for devices.

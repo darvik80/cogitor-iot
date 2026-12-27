@@ -3,9 +3,9 @@ package services
 import (
 	"testing"
 
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
 )
 
 func TestResolveScopeTagExactAndAccountScoped(t *testing.T) {

@@ -1,13 +1,13 @@
-# Priority: OS env > ./config.yml > /opt/iot-platform/etc/config.yml
+# Priority: OS env > ./config.yml > /opt/cogitor-iot/etc/config.yml
 # Flatten: nested YAML keys are joined with "_" and uppercased to env var names.
 # Example: server.http_addr → SERVER_HTTP_ADDR, mqtt.addr → MQTT_ADDR
 # A key only works if its flattened name is one the code reads (see the "env:" hints).
 # Env vars (PUBLIC_BASE_URL, HTTP_ADDR, …) win if set. The binary does not read .env files.
-# On a fresh install the setup wizard writes this file (/opt/iot-platform/etc/config.yml if writable, else ./config.yml).
+# On a fresh install the setup wizard writes this file (/opt/cogitor-iot/etc/config.yml if writable, else ./config.yml).
 
 server:
   http_addr: ":8080"                                  # env: SERVER_HTTP_ADDR (or HTTP_ADDR)
-  platform_name: "Cogitor IoT"                        # env: SERVER_PLATFORM_NAME (or PLATFORM_NAME)
+  platform_name: "Cogitor-IoT"                        # env: SERVER_PLATFORM_NAME (or PLATFORM_NAME)
   # Requests slower than this are logged at WARN instead of INFO.
   slow_request_ms: 2000                               # env: HTTP_SLOW_REQUEST_MS (or SERVER_SLOW_REQUEST_MS)
 
@@ -24,8 +24,8 @@ log_level: info                                       # env: LOG_LEVEL  —  deb
 
 database:
   driver: "sqlite"                                    # env: DATABASE_DRIVER  —  sqlite | postgres
-  dsn: "/opt/iot-platform/lib/platform.db"                 # env: DATABASE_DSN
-  # dsn: "postgres://user:pass@localhost:5432/iot_platform?sslmode=disable"
+  dsn: "/opt/cogitor-iot/lib/platform.db"                 # env: DATABASE_DSN
+  # dsn: "postgres://user:pass@localhost:5432/cogitor_iot?sslmode=disable"
   # 0 keeps the driver defaults: SQLite opens 4 connections (WAL readers run in
   # parallel, writes are serialized by the platform), PostgreSQL 8 open / 2 idle.
   # SQLite on ":memory:" stays at 1 connection regardless.
@@ -35,9 +35,9 @@ mqtt:
   addr: ":1883"                                       # env: MQTT_ADDR
   ws_addr: ":8083"                                    # env: MQTT_WS_ADDR  —  MQTT over WebSocket (off to disable)
   # tls_addr: ":8883"                                 # env: MQTT_TLS_ADDR  —  MQTT over TLS
-  # tls_cert: "/opt/iot-platform/etc/certs/mqtt/cert.pem"   # env: MQTT_TLS_CERT
-  # tls_key: "/opt/iot-platform/etc/certs/mqtt/key.pem"     # env: MQTT_TLS_KEY
-  # tls_ca: "/opt/iot-platform/etc/certs/mqtt/ca.pem"       # env: MQTT_TLS_CA  —  CA devices trust (does not enable mTLS)
+  # tls_cert: "/opt/cogitor-iot/etc/certs/mqtt/cert.pem"   # env: MQTT_TLS_CERT
+  # tls_key: "/opt/cogitor-iot/etc/certs/mqtt/key.pem"     # env: MQTT_TLS_KEY
+  # tls_ca: "/opt/cogitor-iot/etc/certs/mqtt/ca.pem"       # env: MQTT_TLS_CA  —  CA devices trust (does not enable mTLS)
   # tls_client_auth: "require"                              # env: MQTT_TLS_CLIENT_AUTH  —  none (default) | request | require (mTLS, needs tls_ca)
   # WebSocket URL announced to clients when WS is published through a reverse proxy / CDN.
   # Empty = ws://{broker_host_public}:{ws port}/

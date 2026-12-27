@@ -3,21 +3,21 @@ set -e
 
 if [ "$1" = "purge" ]; then
     # Remove systemd unit (already stopped by prerm)
-    rm -f /lib/systemd/system/iot-platform.service
-    rm -f /etc/logrotate.d/iot-platform
+    rm -f /lib/systemd/system/cogitor-iot.service
+    rm -f /etc/logrotate.d/cogitor-iot
     if [ -d /run/systemd/system ]; then
         systemctl daemon-reload
     fi
 
     # Remove user and group
-    if getent passwd iot-platform >/dev/null 2>&1; then
-        deluser --system iot-platform >/dev/null 2>&1 || true
+    if getent passwd cogitor-iot >/dev/null 2>&1; then
+        deluser --system cogitor-iot >/dev/null 2>&1 || true
     fi
-    if getent group iot-platform >/dev/null 2>&1; then
-        delgroup --system iot-platform >/dev/null 2>&1 || true
+    if getent group cogitor-iot >/dev/null 2>&1; then
+        delgroup --system cogitor-iot >/dev/null 2>&1 || true
     fi
 
     # Remove all data
-    rm -rf /opt/iot-platform
-    rm -rf /var/log/iot-platform
+    rm -rf /opt/cogitor-iot
+    rm -rf /var/log/cogitor-iot
 fi

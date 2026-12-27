@@ -10,10 +10,10 @@ import (
 	"strings"
 	"unicode"
 
-	"cogitor-iot-platform/internal/auth"
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/protocol"
+	"cogitor-iot/internal/auth"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/protocol"
 )
 
 func slugifyID(s string) string {

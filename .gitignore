@@ -11,7 +11,7 @@ bin/
 certs/
 .deploy_keys/
 platform.env
-/iot/
+/cogitor/
 deploy/nodered/data/
 *.exe
 .DS_Store

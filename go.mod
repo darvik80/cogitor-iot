@@ -1,4 +1,4 @@
-module cogitor-iot-platform
+module cogitor-iot
 
 go 1.27.0
 

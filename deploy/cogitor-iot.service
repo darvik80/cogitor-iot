@@ -1,0 +1,28 @@
+[Unit]
+Description=Cogitor-IoT
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cogitor-iot
+Group=cogitor-iot
+WorkingDirectory=/opt/cogitor-iot
+EnvironmentFile=-/opt/cogitor-iot/etc/.env
+ExecStart=/opt/cogitor-iot/bin/platform
+Restart=on-failure
+RestartSec=5
+# Logs → /var/log/cogitor-iot/platform.log (rotated via /etc/logrotate.d/cogitor-iot)
+StandardOutput=append:/var/log/cogitor-iot/platform.log
+StandardError=append:/var/log/cogitor-iot/platform.log
+SyslogIdentifier=cogitor-iot
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/cogitor-iot/etc /opt/cogitor-iot/lib /var/log/cogitor-iot
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

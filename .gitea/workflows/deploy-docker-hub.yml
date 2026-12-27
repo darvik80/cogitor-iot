@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  DOCKER_IMAGE: ${{ vars.DOCKERHUB_IMAGE || 'darvik80/iot-platform' }}
+  DOCKER_IMAGE: ${{ vars.DOCKERHUB_IMAGE || 'darvik80/cogitor-iot' }}
   DOCKER_PLATFORMS: ${{ vars.DOCKER_PLATFORMS || 'linux/amd64,linux/arm64' }}
 
 jobs:

@@ -1,10 +1,10 @@
-# Cogitor IoT — deploy files
+# Cogitor-IoT — deploy files
 
 See root [README](../README.md) for full platform docs.
 
 - `nodered/` — Node-RED assets for the `nodered` service of the root [`docker-compose.yml`](../docker-compose.yml):
   `settings.js`, `flows.json` (template copied to `nodered/data/` on first start), `entrypoint.sh`.
-- `iot-platform.service`, `remote-deploy.sh` — bare-metal / systemd deploy on a VPS, see [12-deploy-vds](../docs/en/12-deploy-vds.md).
+- `cogitor-iot.service`, `remote-deploy.sh` — bare-metal / systemd deploy on a VPS, see [12-deploy-vds](../docs/en/12-deploy-vds.md).
 
 Docker Compose runs from the repository root:
 

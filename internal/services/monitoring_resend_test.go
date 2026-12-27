@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/models"
 )
 
 const alertTestKey = "re_test_0123456789abcdef0123456789"
@@ -43,7 +43,7 @@ func alertStoredChannel(t *testing.T, p *Platform, id int64) monitorStoredChanne
 }
 
 func alertResendCfg() config.EmailConfig {
-	return config.EmailConfig{Mode: "resend", ResendAPIKey: alertTestKey, ResendFrom: "Cogitor IoT <alerts@example.com>"}
+	return config.EmailConfig{Mode: "resend", ResendAPIKey: alertTestKey, ResendFrom: "Cogitor-IoT <alerts@example.com>"}
 }
 
 // An email channel names only a recipient: the key, the sender and the transport
@@ -85,7 +85,7 @@ func TestMonitorEmailChannelValidation(t *testing.T) {
 // because the channel says so. Alerts carry the outbox row as idempotency key;
 // the explicit test action carries none so it always delivers.
 func TestMonitorEmailAlertFollowsResendConfig(t *testing.T) {
-	const subject, text = "[Cogitor IoT] firing: Temperature", "Temperature\nState: firing\n\ntoo hot\n"
+	const subject, text = "[Cogitor-IoT] firing: Temperature", "Temperature\nState: firing\n\ntoo hot\n"
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -98,7 +98,7 @@ func TestMonitorEmailAlertFollowsResendConfig(t *testing.T) {
 			t.Error(err)
 		}
 		to, _ := payload["to"].([]any)
-		if payload["from"] != "Cogitor IoT <alerts@example.com>" || len(to) != 1 || to[0] != "oncall@example.com" {
+		if payload["from"] != "Cogitor-IoT <alerts@example.com>" || len(to) != 1 || to[0] != "oncall@example.com" {
 			t.Errorf("payload: %+v", payload)
 		}
 		if html, _ := payload["html"].(string); html == "" {
@@ -112,7 +112,7 @@ func TestMonitorEmailAlertFollowsResendConfig(t *testing.T) {
 			if got := r.Header.Get("Idempotency-Key"); got != "cogitor-monitoring-7" {
 				t.Errorf("outbox alert idempotency key = %q", got)
 			}
-		case "[Cogitor IoT] test: Notification channel test":
+		case "[Cogitor-IoT] test: Notification channel test":
 			if got := r.Header.Get("Idempotency-Key"); got != "" {
 				t.Errorf("test alert carried idempotency key %q", got)
 			}

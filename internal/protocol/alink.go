@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/models"
 )
 
 // AlinkDefaultTimestamp is the fixed timestamp the firmware embeds in its

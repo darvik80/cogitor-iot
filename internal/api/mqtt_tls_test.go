@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/services"
 )
 
 // downloadCA fetches /api/v1/mqtt/ca.pem anonymously, as a device would, and returns the body.

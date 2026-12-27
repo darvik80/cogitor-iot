@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"testing"
 
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
 )
 
 func TestUsersEndpointsRequirePlatformAdmin(t *testing.T) {

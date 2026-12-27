@@ -52,7 +52,7 @@ color from the palette. Invisible layers (`fill:none,stroke:none`) are **not
 allowed** — every layer must be visually distinguishable.
 
 ```
-subgraph Platform["Cogitor IoT Platform (single Go binary)"]
+subgraph Platform["Cogitor-IoT (single Go binary)"]
     subgraph Transport["MQTT Transport"]
         ...
     end

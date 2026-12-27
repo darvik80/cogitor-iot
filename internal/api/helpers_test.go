@@ -11,11 +11,11 @@ import (
 	"strconv"
 	"testing"
 
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/services"
-	"cogitor-iot-platform/internal/ws"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/services"
+	"cogitor-iot/internal/ws"
 )
 
 type testEnv struct {

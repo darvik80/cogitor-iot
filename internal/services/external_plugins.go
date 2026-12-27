@@ -12,8 +12,8 @@ import (
 	"sort"
 	"sync"
 
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
 )
 
 // pluginIDRe keeps the id safe inside the MQTT username extplg_{slug}_{id}.

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"cogitor-iot-platform/internal/auth"
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/auth"
+	"cogitor-iot/internal/models"
 )
 
 // ListUserMemberships returns all active memberships for a user, enriched with account slug/name.

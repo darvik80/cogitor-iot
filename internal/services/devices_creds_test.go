@@ -3,7 +3,7 @@ package services
 import (
 	"testing"
 
-	"cogitor-iot-platform/internal/config"
+	"cogitor-iot/internal/config"
 )
 
 func TestDeviceProvisionJSON(t *testing.T) {

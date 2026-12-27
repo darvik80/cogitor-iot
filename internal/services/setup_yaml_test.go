@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"cogitor-iot-platform/internal/config"
+	"cogitor-iot/internal/config"
 )
 
 func TestMarshalConfigYAMLRoundTrip(t *testing.T) {
 	cfg := config.Config{
-		Database: config.DatabaseConfig{Driver: "sqlite", DSN: "/opt/iot-platform/lib/platform.db"},
+		Database: config.DatabaseConfig{Driver: "sqlite", DSN: "/opt/cogitor-iot/lib/platform.db"},
 		Auth:     config.AuthConfig{JWTSecret: "secret-value"},
 		Platform: config.PlatformConfig{PublicBaseURL: "https://iot.example", BrokerHostPublic: "mqtt.example"},
 		Email: config.EmailConfig{
@@ -105,14 +105,14 @@ func TestMarshalConfigYAMLPreservesResend(t *testing.T) {
 		Email: config.EmailConfig{
 			Mode:         "resend",
 			ResendAPIKey: "re_wizard_0123456789abcdef",
-			ResendFrom:   "Cogitor IoT <alerts@example.com>",
+			ResendFrom:   "Cogitor-IoT <alerts@example.com>",
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	text := string(raw)
-	for _, want := range []string{"mode: resend", "resend_api_key: re_wizard_0123456789abcdef", `resend_from: Cogitor IoT <alerts@example.com>`} {
+	for _, want := range []string{"mode: resend", "resend_api_key: re_wizard_0123456789abcdef", `resend_from: Cogitor-IoT <alerts@example.com>`} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q:\n%s", want, text)
 		}
@@ -129,7 +129,7 @@ func TestMarshalConfigYAMLPreservesResend(t *testing.T) {
 		t.Fatalf("load generated yaml: ok=%v err=%v", ok, err)
 	}
 	got := config.Load().Email
-	if got.EffectiveMode() != "resend" || got.ResendAPIKey != "re_wizard_0123456789abcdef" || got.ResendFrom != "Cogitor IoT <alerts@example.com>" {
+	if got.EffectiveMode() != "resend" || got.ResendAPIKey != "re_wizard_0123456789abcdef" || got.ResendFrom != "Cogitor-IoT <alerts@example.com>" {
 		t.Fatalf("round trip: %+v", got)
 	}
 }

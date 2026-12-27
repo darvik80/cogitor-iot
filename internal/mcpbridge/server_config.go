@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/services"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )

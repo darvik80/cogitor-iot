@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/protocol"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/protocol"
 )
 
 const productSelect = `SELECT id, COALESCE(account_id,0), product_id, name, description, topic_style_default,

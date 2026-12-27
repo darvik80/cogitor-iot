@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"cogitor-iot-platform/internal/config"
+	"cogitor-iot/internal/config"
 )
 
 // No external SMTP hosts: all tests bind an ephemeral loopback port.
@@ -128,7 +128,7 @@ func TestAlertEmailParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if subject != "[Cogitor IoT] firing: Boiler temp" {
+	if subject != "[Cogitor-IoT] firing: Boiler temp" {
 		t.Errorf("subject = %q", subject)
 	}
 	for _, want := range []string{"Boiler temp", "State: firing", "value 41 > limit 30 & <b>hot</b>"} {

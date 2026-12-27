@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/models"
 )
 
 func (s *Server) deviceGroupRoutes(r chi.Router) {

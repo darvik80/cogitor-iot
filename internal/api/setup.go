@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/services"
 )
 
 // SetupHandler handles setup wizard API endpoints.

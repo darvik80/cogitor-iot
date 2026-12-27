@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"cogitor-iot-platform/internal/plugins"
+	"cogitor-iot/internal/plugins"
 )
 
 // policyView is the API response shape for a single plugin policy entry.

@@ -22,7 +22,7 @@
 
 ## 1. Overview
 
-External plugins extend IoT Platform logic **without recompiling the Go binary**.
+External plugins extend Cogitor-IoT logic **without recompiling the Go binary**.
 They run as separate processes (any language) and communicate with the platform
 via **MQTT** (rules bus subscription). **HTTP** (webhook/polling) and **gRPC** transports are planned.
 
@@ -68,7 +68,7 @@ Planned mapping (only the registration row exists today):
 
 ```mermaid
 graph TB
-    subgraph Platform["IoT Platform (Go)"]
+    subgraph Platform["Cogitor-IoT"]
         subgraph Ingest[" "]
             Bus["Device Bus<br/>(MQTT ingest)"]
             Hub["PluginHub<br/>(ticker, dispatch)"]
@@ -770,7 +770,7 @@ Receives telemetry events, sends RPC when temperature exceeds threshold.
 
 ```python
 #!/usr/bin/env python3
-"""temp_alert_plugin.py — IoT Platform external plugin example.
+"""temp_alert_plugin.py — Cogitor-IoT external plugin example.
 
 Receives telemetry events from the platform.
 When temperature exceeds threshold — calls set_fan RPC on the device.

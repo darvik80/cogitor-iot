@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"testing"
 
-	"cogitor-iot-platform/internal/mcpbridge"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/plugins"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/mcpbridge"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/plugins"
+	"cogitor-iot/internal/services"
 )
 
 func TestCreateDeviceStaysInOwnAccount(t *testing.T) {

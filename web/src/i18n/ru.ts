@@ -731,7 +731,7 @@ export const ru: Record<string, string> = {
   'docs.title': 'Документация',
   'docs.contents': 'Содержание',
   'docs.gettingStarted.title': 'Начало работы',
-  'docs.gettingStarted.intro': 'Добро пожаловать на IoT-платформу. Это руководство описывает основные понятия и порядок работы с устройствами, продуктами, событиями и автоматизацией.',
+  'docs.gettingStarted.intro': 'Добро пожаловать в Cogitor-IoT. Это руководство описывает основные понятия и порядок работы с устройствами, продуктами, событиями и автоматизацией.',
   'docs.gettingStarted.concepts': 'Основные понятия',
   'docs.gettingStarted.product': 'Продукт',
   'docs.gettingStarted.productDescription': 'модель или тип устройства (например, «Temperature Sensor v2»). Определяет метрики, методы и атрибуты, общие для всех устройств этого типа.',

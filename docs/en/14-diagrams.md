@@ -8,7 +8,7 @@ Related docs: [01-PRD](01-prd.md), [07-internal-plugins](07-internal-plugins.md)
 
 ## Platform Architecture
 
-High-level system architecture of the Cogitor IoT Platform showing all
+High-level system architecture of Cogitor-IoT showing all
 embedded components and external clients.
 
 ```mermaid
@@ -19,7 +19,7 @@ graph TB
         ESP3["Camera / Other"]
     end
 
-    subgraph Platform["Cogitor IoT Platform (single Go binary)"]
+    subgraph Platform["Cogitor-IoT (single Go binary)"]
         subgraph Transport["MQTT Transport"]
             Broker["MQTT Broker<br/>(mochi-mqtt, embedded)<br/>TCP :1883 · WS :8083 · TLS :8883"]
             ACL["Auth hook + ACL<br/>(product.device / extplg_account_id)"]
@@ -94,12 +94,12 @@ graph TB
 
 > **Status: planned, not implemented in v1.0.x.** External plugins currently talk to the platform over MQTT only — see [External Plugin Account ACL](#external-plugin-account-acl).
 
-High-level architecture of the external plugin system showing the IoT Platform
+High-level architecture of the external plugin system showing Cogitor-IoT
 components and an out-of-process plugin communicating over HTTP/gRPC.
 
 ```mermaid
 graph TB
-    subgraph Platform["IoT Platform (Go)"]
+    subgraph Platform["Cogitor-IoT"]
         subgraph Ingest[" "]
             Bus["Device Bus<br/>(MQTT ingest)"]
             Hub["PluginHub<br/>(ticker, dispatch)"]
@@ -389,7 +389,7 @@ graph TB
         P2["External Plugin<br/>beta/zapier"]
     end
 
-    subgraph Platform["Cogitor IoT Platform (single binary)"]
+    subgraph Platform["Cogitor-IoT (single binary)"]
         subgraph Auth["Auth and Tenancy"]
             JWT["JWT<br/>(active_account_id)"]
             IAM["AccountMembership<br/>Middleware"]

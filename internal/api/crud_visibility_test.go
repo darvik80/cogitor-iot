@@ -3,8 +3,8 @@ package api
 import (
 	"testing"
 
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
 )
 
 func (e *testEnv) listProductIDs(as string) []string {

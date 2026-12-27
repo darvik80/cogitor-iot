@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"cogitor-iot-platform/internal/auth"
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/auth"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
 )
 
 const inviteTTL = 72 * time.Hour

@@ -11,8 +11,8 @@ import (
 	mochi "github.com/mochi-mqtt/server/v2"
 	"github.com/mochi-mqtt/server/v2/packets"
 
-	"cogitor-iot-platform/internal/protocol"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/protocol"
+	"cogitor-iot/internal/services"
 )
 
 const aliasTestTopic = "platform/v1/up/cam/edge01/telemetry"

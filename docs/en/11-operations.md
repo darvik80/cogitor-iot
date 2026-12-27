@@ -6,7 +6,7 @@ Guide for running, configuring, and maintaining the platform.
 
 ## Configuration
 
-Priority (first non-empty wins): **OS env → `./config.yml` → `/opt/iot-platform/etc/config.yml`**. The `.yaml` extension is accepted too (`config.yml` wins if both exist). The startup log line `config sources files=…` shows which files were applied; an unreadable or invalid file is logged as `config file ignored` with the reason.
+Priority (first non-empty wins): **OS env → `./config.yml` → `/opt/cogitor-iot/etc/config.yml`**. The `.yaml` extension is accepted too (`config.yml` wins if both exist). The startup log line `config sources files=…` shows which files were applied; an unreadable or invalid file is logged as `config file ignored` with the reason.
 
 YAML keys are flattened to env names (`server.public_base_url` → `SERVER_PUBLIC_BASE_URL`, `mqtt.addr` → `MQTT_ADDR`). Environment variables override YAML.
 
@@ -29,8 +29,8 @@ Full examples: `config.yml.example`, `.env.example`.
 | `BROKER_HOST_PUBLIC` | host of `PUBLIC_BASE_URL` (wizard) / `localhost` | MQTT host announced to devices for TCP and TLS. A URL or `host:port` is reduced to the host. Behind Cloudflare use a DNS-only name — see [12-deploy-vds](12-deploy-vds.md#cloudflare) |
 | `MQTT_WS_PUBLIC_URL` | — | Full MQTT-over-WebSocket URL announced to clients, e.g. `wss://iot.example.com/mqtt` behind nginx. Empty = `ws://{BROKER_HOST_PUBLIC}:{WS port}/` |
 | `DATABASE_DRIVER` | `sqlite` | `sqlite` \| `postgres` |
-| `DATABASE_DSN` | `/opt/iot-platform/lib/platform.db` | SQLite file path or PostgreSQL URL (`postgres://user:pass@host:5432/db?sslmode=disable`) |
-| `SQLITE_PATH` | `/opt/iot-platform/lib/platform.db` | Legacy: SQLite file used when `DATABASE_DSN` is empty |
+| `DATABASE_DSN` | `/opt/cogitor-iot/lib/platform.db` | SQLite file path or PostgreSQL URL (`postgres://user:pass@host:5432/db?sslmode=disable`) |
+| `SQLITE_PATH` | `/opt/cogitor-iot/lib/platform.db` | Legacy: SQLite file used when `DATABASE_DSN` is empty |
 | `DATA_DIR` | directory of the SQLite file (`./data` for Postgres) | Base directory for runtime data (firmware, etc.) |
 | `OTA_DIR` | `{DATA_DIR}/firmware` | Firmware storage directory |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Public URL (OTA, email, OAuth) |
@@ -55,9 +55,9 @@ If the configured database is empty (no users and no accounts) — or no databas
 
 Steps: **database** (driver + DSN) → **admin** (login, email, password) → **account** (slug, name) → **SMTP** → **JWT secret** (random value pre-generated) → **MQTT TLS** (paths, or generate a self-signed CA + server cert) → **public URL** (`PUBLIC_BASE_URL`, `BROKER_HOST_PUBLIC`) → **apply**.
 
-On apply the wizard creates the admin user, the default account and the admin membership, stores settings in the `settings` table and writes `config.yml` to `/opt/iot-platform/etc/config.yml` if that directory exists and is writable, otherwise to `./config.yml`. The process then reloads the config (values from the written file override env) and continues starting the full platform — no restart needed.
+On apply the wizard creates the admin user, the default account and the admin membership, stores settings in the `settings` table and writes `config.yml` to `/opt/cogitor-iot/etc/config.yml` if that directory exists and is writable, otherwise to `./config.yml`. The process then reloads the config (values from the written file override env) and continues starting the full platform — no restart needed.
 
-At startup the configuration comes from env → `./config.yml` → `/opt/iot-platform/etc/config.yml`; the only value read back from the `settings` table is `jwt_secret` (used when no real secret is configured). `config.yml` is written with mode `0600`. If the log shows `failed to write config.yml`, copy at least `database.*` into a config file or env manually. Also make sure the DSN chosen in step 1 is writable by the service user (the wizard pre-fills `/opt/iot-platform/lib/platform.db`).
+At startup the configuration comes from env → `./config.yml` → `/opt/cogitor-iot/etc/config.yml`; the only value read back from the `settings` table is `jwt_secret` (used when no real secret is configured). `config.yml` is written with mode `0600`. If the log shows `failed to write config.yml`, copy at least `database.*` into a config file or env manually. Also make sure the DSN chosen in step 1 is writable by the service user (the wizard pre-fills `/opt/cogitor-iot/lib/platform.db`).
 
 There is **no default login** (`admin/admin` or `admin@cogitor.local` does not exist on a fresh install).
 
@@ -73,7 +73,7 @@ There is **no default login** (`admin/admin` or `admin@cogitor.local` does not e
 # Terminal 1 — platform (API + MQTT); empty DB → setup wizard on :8080
 export DATABASE_DRIVER=sqlite
 export DATABASE_DSN=./data/platform.db
-go run ./cmd/platform
+go run ./cmd/cogitor-iot
 
 # Terminal 2 (optional) — Node-RED
 MQTT_BROKER_HOST=host.docker.internal docker compose up -d nodered
@@ -96,7 +96,7 @@ If ESP32 gets `transport_read(): EOF` / `mqtt_message_receive() returned -2` —
 |-------------|----------|---------|
 | `EMAIL_MODE` | `email.mode` | `log` (default) \| `smtp` \| `resend` |
 | `RESEND_API_KEY` | `email.resend_api_key` | Resend API key |
-| `RESEND_FROM` | `email.resend_from` | Address verified in the Resend account; a display name is accepted (`Cogitor IoT <alerts@example.com>`) |
+| `RESEND_FROM` | `email.resend_from` | Address verified in the Resend account; a display name is accepted (`Cogitor-IoT <alerts@example.com>`) |
 
 Resend needs a verified sending domain and **both** values; with either missing the mode degrades to `log`, which the startup line `email_mode=log` reports. Restart after changing them.
 
@@ -112,8 +112,8 @@ Monitoring alerts follow the same setting. An email channel names only a recipie
 
 Selected by `DATABASE_DRIVER`:
 
-- **SQLite** (default) — pure-Go driver, WAL mode, `busy_timeout=5000`, `synchronous(NORMAL)`, read pool with an application-level writer gate (see above). File: `DATABASE_DSN` (legacy `SQLITE_PATH`), default `/opt/iot-platform/lib/platform.db`.
-- **PostgreSQL** — `DATABASE_DRIVER=postgres`, `DATABASE_DSN=postgres://…` (if the DSN is empty the default is `postgres://localhost:5432/iot_platform?sslmode=disable`).
+- **SQLite** (default) — pure-Go driver, WAL mode, `busy_timeout=5000`, `synchronous(NORMAL)`, read pool with an application-level writer gate (see above). File: `DATABASE_DSN` (legacy `SQLITE_PATH`), default `/opt/cogitor-iot/lib/platform.db`.
+- **PostgreSQL** — `DATABASE_DRIVER=postgres`, `DATABASE_DSN=postgres://…` (if the DSN is empty the default is `postgres://localhost:5432/cogitor_iot?sslmode=disable`).
 
 Common to both:
 
@@ -123,7 +123,7 @@ Common to both:
 **Backup**:
 
 - SQLite: stop writes or use `sqlite3 platform.db ".backup /backup/platform-$(date +%F).db"` (safe with WAL).
-- PostgreSQL: `pg_dump -Fc -d "$DATABASE_DSN" -f /backup/iot-platform-$(date +%F).dump`; restore with `pg_restore -d <db> <file>`.
+- PostgreSQL: `pg_dump -Fc -d "$DATABASE_DSN" -f /backup/cogitor-iot-$(date +%F).dump`; restore with `pg_restore -d <db> <file>`.
 - Also back up `config.yml` (contains `JWT_SECRET`), the firmware directory and MQTT TLS certificates.
 
 ---
@@ -202,7 +202,7 @@ An email channel names one recipient and nothing else. The transport and the sen
 | `SMTP_FROM` | `email.smtp_from` | Sender address in `smtp` mode, accepted by your SMTP provider |
 | `SMTP_USER` / `SMTP_PASS` | `email.smtp_user` / `email.smtp_pass` | Credentials when the server requires authentication |
 | `RESEND_API_KEY` | `email.resend_api_key` | Resend mode: API key (kept in configuration only, never on a channel) |
-| `RESEND_FROM` | `email.resend_from` | Resend mode: verified sender, bare address or `Cogitor IoT <alerts@example.com>` |
+| `RESEND_FROM` | `email.resend_from` | Resend mode: verified sender, bare address or `Cogitor-IoT <alerts@example.com>` |
 
 In `smtp` mode, port **465** uses implicit TLS. Other ports use STARTTLS; plaintext is permitted only when the **actual connected peer is loopback**, not merely when a hostname looks local. A remote server without STARTTLS fails delivery.
 
@@ -282,12 +282,12 @@ Structured logs to **stdout** (`slog`):
 - `connect`, `disconnect`, `auth_fail`, `acl_deny`, `subscribe` — info
 - `ingest` (including telemetry), `command`, downlink `publish` — info
 
-Docker: `docker logs -f iot-platform-go` (container name from `deploy-docker.yml`). Debian package / systemd: `/var/log/iot-platform/platform.log`.
+Docker: `docker logs -f cogitor-iot` (container name from `deploy-docker.yml`). Debian package / systemd: `/var/log/cogitor-iot/platform.log`.
 
 ```bash
 # Enable debug logs (Docker)
 docker run ... -e LOG_LEVEL=debug ...
-docker logs -f iot-platform-go
+docker logs -f cogitor-iot
 ```
 
 Dashboard → **Transport** → **MQTT** shows live sessions and broker event trail; the **CoAP** tab shows CoAP listeners, active devices and events.

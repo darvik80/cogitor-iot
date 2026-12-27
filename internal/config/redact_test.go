@@ -4,8 +4,8 @@ import "testing"
 
 func TestRedactDSN(t *testing.T) {
 	cases := map[string]string{
-		"":                                  "",
-		"/var/lib/iot-platform/platform.db": "/var/lib/iot-platform/platform.db",
+		"":                                 "",
+		"/var/lib/cogitor-iot/platform.db": "/var/lib/cogitor-iot/platform.db",
 		"postgres://iot:s3cret@db:5432/iot?sslmode=disable": "postgres://iot:xxxxx@db:5432/iot?sslmode=disable",
 		"postgres://iot@db/iot":                             "postgres://iot@db/iot",
 		"host=db user=iot password=s3cret dbname=iot":       "host=db user=iot password=xxxxx dbname=iot",

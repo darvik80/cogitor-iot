@@ -9,7 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"cogitor-iot-platform/internal/db"
+	"cogitor-iot/internal/db"
 )
 
 func TestSmokeMetricsEndpoint(t *testing.T) {

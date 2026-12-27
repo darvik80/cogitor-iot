@@ -16,10 +16,10 @@ import (
 	"strings"
 	"sync"
 
-	"cogitor-iot-platform/internal/auth"
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/auth"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -83,7 +83,7 @@ func NewSetupService(log *slog.Logger) *SetupService {
 		state: &SetupState{
 			CurrentStep:    1,
 			DatabaseDriver: "sqlite",
-			DatabaseDSN:    "/opt/iot-platform/lib/platform.db",
+			DatabaseDSN:    "/opt/cogitor-iot/lib/platform.db",
 			AdminLogin:     "admin",
 			AdminEmail:     "admin@example.com",
 			AccountSlug:    "default",
@@ -473,11 +473,11 @@ func EnsureJWTSecret(database *db.DB, cfg *config.Config) (string, error) {
 }
 
 // configYAMLPaths returns candidate paths for writing config.yml.
-// /opt/iot-platform/etc is the standard location, ./config.yml as fallback.
+// /opt/cogitor-iot/etc is the standard location, ./config.yml as fallback.
 func configYAMLPaths() []string {
-	if st, err := os.Stat("/opt/iot-platform/etc"); err == nil && st.IsDir() {
-		if err := syscallAccessW("/opt/iot-platform/etc"); err == nil {
-			return []string{"/opt/iot-platform/etc/config.yml", "config.yml"}
+	if st, err := os.Stat("/opt/cogitor-iot/etc"); err == nil && st.IsDir() {
+		if err := syscallAccessW("/opt/cogitor-iot/etc"); err == nil {
+			return []string{"/opt/cogitor-iot/etc/config.yml", "config.yml"}
 		}
 	}
 	return []string{"config.yml"}
@@ -689,18 +689,18 @@ func (s *SetupService) GenerateMQTTTLS(hosts []string, dir string) (*MQTTTLSResu
 
 // defaultCertDir returns where generated MQTT TLS certs are stored.
 func defaultCertDir() string {
-	return "/opt/iot-platform/etc/certs/mqtt"
+	return "/opt/cogitor-iot/etc/certs/mqtt"
 }
 
 // validateCertDir only allows the default cert dir or a relative path inside
 // the working directory; the endpoint is unauthenticated.
 func validateCertDir(dir string) error {
 	clean := filepath.Clean(dir)
-	if clean == filepath.Clean("/opt/iot-platform/etc/certs/mqtt") {
+	if clean == filepath.Clean("/opt/cogitor-iot/etc/certs/mqtt") {
 		return nil
 	}
 	if filepath.IsAbs(clean) || strings.HasPrefix(filepath.ToSlash(clean), "/") || !filepath.IsLocal(clean) {
-		return fmt.Errorf("cert dir must be /opt/iot-platform/etc/certs/mqtt or a relative path without '..'")
+		return fmt.Errorf("cert dir must be /opt/cogitor-iot/etc/certs/mqtt or a relative path without '..'")
 	}
 	return nil
 }

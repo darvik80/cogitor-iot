@@ -76,12 +76,12 @@ var emailTmpl = template.Must(template.New("email").Parse(`<!DOCTYPE html>
 func AlertEmail(name, state, message string) (subject, text, htmlOut string, err error) {
 	htmlOut, err = renderHTML(emailContent{
 		Title: "Monitoring alert", Lead: name, Badge: state, Body: message,
-		FinePrint: "You received this notification from your Cogitor IoT monitoring rules.",
+		FinePrint: "You received this notification from your Cogitor-IoT monitoring rules.",
 	})
 	if err != nil {
 		return "", "", "", err
 	}
-	return "[Cogitor IoT] " + state + ": " + name,
+	return "[Cogitor-IoT] " + state + ": " + name,
 		name + "\nState: " + state + "\n\n" + message + "\n", htmlOut, nil
 }
 
@@ -104,7 +104,7 @@ func verificationContent(login, verifyURL, publicBase string) (text string, html
 	htmlOut, err = renderHTML(emailContent{
 		Title:       "Confirm your account",
 		Lead:        hello,
-		Body:        "Confirm this email address for your Cogitor IoT account.",
+		Body:        "Confirm this email address for your Cogitor-IoT account.",
 		LogoURL:     template.URL(logoSrc(publicBase)),
 		ButtonURL:   template.URL(verifyURL),
 		ButtonText:  "Confirm account",
@@ -119,7 +119,7 @@ func invitationContent(accountName, role, inviteURL, publicBase string) (text st
 	accountName = strings.TrimSpace(accountName)
 	role = strings.TrimSpace(role)
 	if accountName == "" {
-		accountName = "a Cogitor IoT account"
+		accountName = "a Cogitor-IoT account"
 	}
 	esc := html.EscapeString(strings.TrimSpace(inviteURL))
 	htmlOut, err = renderHTML(emailContent{

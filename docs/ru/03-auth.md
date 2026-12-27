@@ -91,7 +91,7 @@
 |-----------|-------------|----------|
 | `EMAIL_MODE` | `log` | `log` — ссылка в stdout; `smtp` — отправка письма; `resend` — отправка через API Resend |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | — | Обязательны для режима `smtp` |
-| `RESEND_API_KEY` / `RESEND_FROM` | — | Обязательны для режима `resend`: API-ключ Resend и подтверждённый адрес отправителя. Формат `Cogitor IoT <alerts@example.com>` допускается |
+| `RESEND_API_KEY` / `RESEND_FROM` | — | Обязательны для режима `resend`: API-ключ Resend и подтверждённый адрес отправителя. Формат `Cogitor-IoT <alerts@example.com>` допускается |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Ссылки подтверждения, Google callback, OTA URL |
 | `REQUIRE_EMAIL_VERIFY` | `false` | Требовать подтверждение для входа |
 | `REGISTER_ENABLED` | `true` | Разрешить саморегистрацию |

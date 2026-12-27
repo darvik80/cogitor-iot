@@ -153,7 +153,7 @@ Platform publishes MQTT downlink RPC. Device ACKs and restarts.
 
 Example LLM prompt:
 
-> Reboot device esp32-cam / cam-001 with 500ms delay using Cogitor IoT MCP tools.
+> Reboot device esp32-cam / cam-001 with 500ms delay using Cogitor-IoT MCP tools.
 
 ## Example: firmware update
 

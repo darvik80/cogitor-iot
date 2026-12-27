@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/models"
 )
 
 func apiMonitorWidget(device int64) models.MonitoringWidget {

@@ -53,7 +53,7 @@ func IssueMQTTTLS(in MQTTTLSIssue) (*MQTTTLSResult, error) {
 		}
 		tmpl := &x509.Certificate{
 			SerialNumber:          serial,
-			Subject:               pkix.Name{CommonName: "Cogitor IoT CA " + time.Now().UTC().Format("2006-01-02")},
+			Subject:               pkix.Name{CommonName: "Cogitor-IoT CA " + time.Now().UTC().Format("2006-01-02")},
 			NotBefore:             time.Now(),
 			NotAfter:              time.Now().Add(10 * 365 * 24 * time.Hour),
 			IsCA:                  true,

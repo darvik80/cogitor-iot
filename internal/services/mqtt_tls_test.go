@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"cogitor-iot-platform/internal/config"
+	"cogitor-iot/internal/config"
 )
 
 type tlsPaths struct {

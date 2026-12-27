@@ -17,7 +17,7 @@ echo "==> Generating CA (valid ${DAYS_CA} days)..."
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:"$CURVE" \
   -keyout "$OUT/ca-key.pem" -out "$OUT/ca.pem" \
   -days "$DAYS_CA" -nodes \
-  -subj "/CN=Cogitor IoT CA"
+  -subj "/CN=Cogitor-IoT CA"
 
 echo "==> Generating server certificate (CN=${CN}, valid ${DAYS_CERT} days)..."
 openssl req -newkey ec -pkeyopt ec_paramgen_curve:"$CURVE" \

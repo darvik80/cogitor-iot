@@ -6,7 +6,7 @@
 > **Last updated**: September 2026
 > **Scope**: multi-instance HA deployment for v2.0+ (RabbitMQ, PostgreSQL, SSE, External Plugin SDK)
 
-> ⚠️ **Design document for v2.x — not implemented.** The current code has no RabbitMQ/AMQP, no SSE and no clustering: there is a single binary (`cmd/platform`) with the embedded mochi-mqtt broker, real-time updates go over WebSocket `/api/v1/ws`, external plugins use MQTT only, and there is no `pkg/plugin-sdk`, `platform-cluster` or `platform-worker`. For current behaviour see [01-prd](01-prd.md) and [11-operations](11-operations.md).
+> ⚠️ **Design document for v2.x — not implemented.** The current code has no RabbitMQ/AMQP, no SSE and no clustering: there is a single binary (`cmd/cogitor-iot`) with the embedded mochi-mqtt broker, real-time updates go over WebSocket `/api/v1/ws`, external plugins use MQTT only, and there is no `pkg/plugin-sdk`, `platform-cluster` or `platform-worker`. For current behaviour see [01-prd](01-prd.md) and [11-operations](11-operations.md).
 
 This document describes the **HA/clustering** architecture — a multi-instance deployment for horizontal scaling. It continues [16-multi-account.md](16-multi-account.md), which covers single-instance mode (v1.0..v1.6).
 
@@ -43,7 +43,7 @@ Diagrams (Mermaid) are referenced from [14-diagrams.md](14-diagrams.md); the can
 
 ### 1.2 Monorepo structure
 
-Separate `cmd/platform-single`, `cmd/platform-cluster`, `cmd/platform-worker` over a shared `internal/` (~80% common code), a transport abstraction (`internal/transport/{mqtt,amqp}`) and a public `pkg/plugin-sdk`. No build tags — different binaries come from different `cmd/` directories.
+Separate `cmd/cogitor-iot-single`, `cmd/cogitor-iot-cluster`, `cmd/cogitor-iot-worker` over a shared `internal/` (~80% common code), a transport abstraction (`internal/transport/{mqtt,amqp}`) and a public `pkg/plugin-sdk`. No build tags — different binaries come from different `cmd/` directories.
 
 ### 1.3 HA architecture overview
 

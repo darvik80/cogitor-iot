@@ -16,10 +16,10 @@ import (
 	"github.com/plgd-dev/go-coap/v3/message/pool"
 	"github.com/plgd-dev/go-coap/v3/udp"
 
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/services"
 )
 
 func setupTestCoAP(t *testing.T) (*services.Platform, *Server, *models.Device, string) {

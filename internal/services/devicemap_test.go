@@ -3,8 +3,8 @@ package services
 import (
 	"testing"
 
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/protocol"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/protocol"
 )
 
 // The per-device refresh must keep the broker lookup in step with create,

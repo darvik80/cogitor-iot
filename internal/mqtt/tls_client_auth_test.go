@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"cogitor-iot-platform/internal/config"
+	"cogitor-iot/internal/config"
 )
 
 // writeTLSFiles writes a CA, a server certificate and its key into dir and returns the paths.

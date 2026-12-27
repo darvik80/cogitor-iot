@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"cogitor-iot-platform/internal/auth"
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/auth"
+	"cogitor-iot/internal/models"
 )
 
 // Uplink is a parsed uplink topic. ProductID/DeviceID carry the identity the

@@ -1,8 +1,8 @@
 package services
 
 import (
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/protocol"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/protocol"
 )
 
 // CoAPClientByDevice returns the live CoAP session of a device, or nil when

@@ -731,7 +731,7 @@ export const en: Record<string, string> = {
   'docs.title': 'Documentation',
   'docs.contents': 'Contents',
   'docs.gettingStarted.title': 'Getting Started',
-  'docs.gettingStarted.intro': 'Welcome to the IoT Platform. This guide covers the core concepts and workflows for managing devices, products, events, and automation.',
+  'docs.gettingStarted.intro': 'Welcome to Cogitor-IoT. This guide covers the core concepts and workflows for managing devices, products, events, and automation.',
   'docs.gettingStarted.concepts': 'Core Concepts',
   'docs.gettingStarted.product': 'Product',
   'docs.gettingStarted.productDescription': 'a device model/type (e.g. "Temperature Sensor v2"). Defines metrics, methods, and attributes shared by all devices of this type.',

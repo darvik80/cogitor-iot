@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"cogitor-iot-platform/internal/config"
+	"cogitor-iot/internal/config"
 )
 
 func TestRPCWaitTimeout(t *testing.T) {

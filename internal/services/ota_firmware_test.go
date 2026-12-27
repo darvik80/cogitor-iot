@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"cogitor-iot-platform/internal/config"
+	"cogitor-iot/internal/config"
 )
 
 func TestStoreFirmwareFile(t *testing.T) {

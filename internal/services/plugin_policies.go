@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/plugins"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/plugins"
 )
 
 // GetPluginPolicy returns the effective policy for a catalog plugin in an account.

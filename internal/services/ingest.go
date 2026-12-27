@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"time"
 
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/metrics"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/protocol"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/metrics"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/protocol"
 )
 
 // defaultRPCWaitTimeout applies when neither the request nor the configuration

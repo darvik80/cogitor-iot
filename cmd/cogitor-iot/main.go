@@ -14,16 +14,16 @@ import (
 	"syscall"
 	"time"
 
-	"cogitor-iot-platform/internal/api"
-	coapserver "cogitor-iot-platform/internal/coap"
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/logs"
-	"cogitor-iot-platform/internal/metrics"
-	mqttbroker "cogitor-iot-platform/internal/mqtt"
-	"cogitor-iot-platform/internal/services"
-	"cogitor-iot-platform/internal/webui"
-	"cogitor-iot-platform/internal/ws"
+	"cogitor-iot/internal/api"
+	coapserver "cogitor-iot/internal/coap"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/logs"
+	"cogitor-iot/internal/metrics"
+	mqttbroker "cogitor-iot/internal/mqtt"
+	"cogitor-iot/internal/services"
+	"cogitor-iot/internal/webui"
+	"cogitor-iot/internal/ws"
 )
 
 // Build-time injection via -ldflags.

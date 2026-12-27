@@ -1,4 +1,4 @@
-// Pure protocol helpers for dynamic extensions (spec: iot-platform-extensions-spec.md).
+// Pure protocol helpers for dynamic extensions (spec: cogitor-iot-extensions-spec.md).
 // No DOM/API imports so these can be unit-tested directly under Node.
 
 export const EXTENSION_CHUNK_SIZE = 192;

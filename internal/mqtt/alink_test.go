@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/protocol"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/protocol"
+	"cogitor-iot/internal/services"
 )
 
 // newAlinkBroker adds an alink-style device (lamp.esp1, owned by alice) to the

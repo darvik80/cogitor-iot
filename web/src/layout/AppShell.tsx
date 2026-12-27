@@ -375,7 +375,7 @@ export function AppShell() {
       <aside className="sidebar d-none d-md-flex flex-column p-3">
         <div className="brand mb-3">
           <img className="brand-mark" src="/favicon.svg" alt="" />
-          Cogitor <span>IoT</span>
+          Cogitor<span>-IoT</span>
         </div>
         <NavItems />
       </aside>
@@ -406,7 +406,7 @@ export function AppShell() {
           </button>
           <div className="brand flex-grow-1 text-truncate">
             <img className="brand-mark" src="/favicon.svg" alt="" />
-            Cogitor <span>IoT</span>
+            Cogitor<span>-IoT</span>
           </div>
           <DocsLink />
           <ThemeToggleButton />
@@ -425,7 +425,7 @@ export function AppShell() {
         <div className="offcanvas-header border-bottom border-secondary">
           <h5 className="offcanvas-title brand">
             <img className="brand-mark" src="/favicon.svg" alt="" />
-            Cogitor <span>IoT</span>
+            Cogitor<span>-IoT</span>
           </h5>
           <button type="button" className="btn-close" data-bs-dismiss="offcanvas" aria-label="Close" />
         </div>

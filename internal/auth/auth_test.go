@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/models"
 )
 
 func TestHashPassword(t *testing.T) {

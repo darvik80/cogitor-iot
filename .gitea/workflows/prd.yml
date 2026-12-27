@@ -24,13 +24,13 @@ on:
       target_subdir:
         description: "Target subdirectory in the destination repo"
         required: true
-        default: "iot-platform"
+        default: "cogitor-iot"
 
 env:
   # ── configurable paths ──────────────────────────────────────────
   SOURCE_DIR: "docs"                       # folder in THIS repo to sync
   TARGET_REPO: "gitea:3000/Cogitor/prd-review.git"
-  TARGET_SUBDIR: "iot-platform"         # subfolder inside target repo
+  TARGET_SUBDIR: "cogitor-iot"         # subfolder inside target repo
   # ─────────────────────────────────────────────────────────────────
 
 jobs:

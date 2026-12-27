@@ -15,9 +15,9 @@ graph TB
     subgraph VDS["VPS (Ubuntu / Debian)"]
         direction TB
         NGINX["nginx :80 / :443<br/>TLS termination"]
-        SYSTEMD["systemd<br/>iot-platform.service"]
-        PLAT["/opt/iot-platform-go/bin/platform<br/>:8080 HTTP (REST + SSE)<br/>:1883 MQTT TCP<br/>:8083 MQTT-over-WS"]
-        DB[("SQLite (WAL)<br/>/opt/iot-platform-go/data/")]
+        SYSTEMD["systemd<br/>cogitor-iot.service"]
+        PLAT["/opt/cogitor-iot/bin/platform<br/>:8080 HTTP (REST + SSE)<br/>:1883 MQTT TCP<br/>:8083 MQTT-over-WS"]
+        DB[("SQLite (WAL)<br/>/opt/cogitor-iot/data/")]
 
         NGINX -->|"proxy_pass :8080"| PLAT
         NGINX -->|"proxy_pass :8083"| PLAT
@@ -32,7 +32,7 @@ graph TB
 
 > **Уточнение к диаграмме**: real-time канал дашборда — WebSocket `/api/v1/ws`, а не SSE. БД может быть SQLite (по умолчанию) или PostgreSQL (`DATABASE_DRIVER=postgres`, `DATABASE_DSN`).
 
-Ниже описаны два варианта установки: ручная раскладка в `/opt/iot-platform-go` (её использует CI-workflow `deploy-vds.yml`) и [Debian-пакет](#debian-пакет) (`make deb`) со своей раскладкой.
+Ниже описаны два варианта установки: ручная раскладка в `/opt/cogitor-iot` (её использует CI-workflow `deploy-vds.yml`) и [Debian-пакет](#debian-пакет) (`make deb`) со своей раскладкой.
 
 ## CI/CD pipeline
 
@@ -42,10 +42,10 @@ graph LR
     CI -->|"npm ci + run build"| WEB["React SPA dist"]
     CI -->|"go build<br/>CGO_ENABLED=0 GOOS=linux"| BIN["/bin/platform (linux/amd64)"]
     CI -->|"scp + ssh"| VPS["VPS<br/>sudo install → /opt/.../bin/platform"]
-    CI -->|"systemctl restart"| SVC["iot-platform.service"]
+    CI -->|"systemctl restart"| SVC["cogitor-iot.service"]
     CI -->|"curl /healthz"| CHECK{"200 OK?"}
     CHECK -->|да| OK["✅ Деплой завершён"]
-    CHECK -->|нет| FAIL["❌ Провал → см. journalctl -u iot-platform"]
+    CHECK -->|нет| FAIL["❌ Провал → см. journalctl -u cogitor-iot"]
 ```
 
 ---
@@ -68,37 +68,37 @@ graph LR
 
 ```bash
 # На сервере
-sudo useradd -r -m -d /opt/iot-platform-go -s /usr/sbin/nologin iot
-sudo mkdir -p /opt/iot-platform-go/{bin,data,etc}
-sudo chown -R iot:iot /opt/iot-platform-go
+sudo useradd -r -m -d /opt/cogitor-iot -s /usr/sbin/nologin cogitor-iot
+sudo mkdir -p /opt/cogitor-iot/{bin,data,etc}
+sudo chown -R cogitor-iot:cogitor-iot /opt/cogitor-iot
 ```
 
 ### 2. Systemd unit
 
 ```ini
-# /etc/systemd/system/iot-platform.service
+# /etc/systemd/system/cogitor-iot.service
 [Unit]
-Description=IoT Platform (Go)
+Description=Cogitor-IoT
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=iot
-Group=iot
-WorkingDirectory=/opt/iot-platform-go
-EnvironmentFile=/opt/iot-platform-go/etc/.env
-ExecStart=/opt/iot-platform-go/bin/platform
+User=cogitor-iot
+Group=cogitor-iot
+WorkingDirectory=/opt/cogitor-iot
+EnvironmentFile=/opt/cogitor-iot/etc/.env
+ExecStart=/opt/cogitor-iot/bin/platform
 Restart=on-failure
 RestartSec=5
 StandardOutput=journal
 StandardError=journal
-SyslogIdentifier=iot-platform
+SyslogIdentifier=cogitor-iot
 
 # Hardening
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=/opt/iot-platform-go/data
+ReadWritePaths=/opt/cogitor-iot/data
 ProtectHome=true
 PrivateTmp=true
 
@@ -108,7 +108,7 @@ WantedBy=multi-user.target
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable iot-platform
+sudo systemctl enable cogitor-iot
 ```
 
 ### 3. Переменные окружения
@@ -116,7 +116,7 @@ sudo systemctl enable iot-platform
 Сам бинарник `.env` не читает; здесь файл загружает systemd через `EnvironmentFile=` в юните выше. Заданные здесь значения — это OS env, поэтому они перекрывают любой `config.yml`.
 
 ```bash
-sudo tee /opt/iot-platform-go/etc/.env << 'EOF'
+sudo tee /opt/cogitor-iot/etc/.env << 'EOF'
 # --- Обязательные ---
 PUBLIC_BASE_URL=https://iot.cogitor.dev
 JWT_SECRET=<сгенерировать-случайный-64-символа>
@@ -127,7 +127,7 @@ MQTT_WS_PUBLIC_URL=wss://iot.cogitor.dev/mqtt
 
 # --- База данных (SQLite по умолчанию; или DATABASE_DRIVER=postgres + DSN postgres://) ---
 DATABASE_DRIVER=sqlite
-DATABASE_DSN=/opt/iot-platform-go/data/platform.db
+DATABASE_DSN=/opt/cogitor-iot/data/platform.db
 
 # --- Сеть ---
 HTTP_ADDR=:8080
@@ -139,8 +139,8 @@ TELEMETRY_RETENTION_DAYS=30
 LOG_LEVEL=info
 EOF
 
-sudo chown iot:iot /opt/iot-platform-go/etc/.env
-sudo chmod 600 /opt/iot-platform-go/etc/.env
+sudo chown cogitor-iot:cogitor-iot /opt/cogitor-iot/etc/.env
+sudo chmod 600 /opt/cogitor-iot/etc/.env
 ```
 
 ### 4. Первый запуск — мастер настройки
@@ -148,8 +148,8 @@ sudo chmod 600 /opt/iot-platform-go/etc/.env
 Администратора в env нет (переменные `ADMIN_*` игнорируются). При первом запуске БД пуста, поэтому платформа вместо дашборда поднимает на `:8080` **мастер настройки** (`/setup`, API `/api/v1/setup/*`). Он создаёт администратора и аккаунт по умолчанию — см. [Эксплуатация → мастер настройки](11-operations.md#первый-запуск-мастер-настройки).
 
 - Эндпоинты мастера без авторизации — откройте мастер **до** включения публичного сайта в nginx, например через `ssh -L 8080:127.0.0.1:8080 user@HOST` и `http://localhost:8080/setup`.
-- На шаге 1 укажите DSN, совпадающий с `DATABASE_DSN` из `.env` (`/opt/iot-platform-go/data/platform.db`); значение мастера по умолчанию `/opt/iot-platform/lib/platform.db` недоступно на запись при `ProtectSystem=strict` в этом юните.
-- В этом юните на запись открыт только `/opt/iot-platform-go/data`, поэтому мастер не сможет сохранить `config.yml` (предупреждение `failed to write config.yml` ожидаемо); источником истины остаются значения в `.env`.
+- На шаге 1 укажите DSN, совпадающий с `DATABASE_DSN` из `.env` (`/opt/cogitor-iot/data/platform.db`); значение мастера по умолчанию `/opt/cogitor-iot/lib/platform.db` недоступно на запись при `ProtectSystem=strict` в этом юните.
+- В этом юните на запись открыт только `/opt/cogitor-iot/data`, поэтому мастер не сможет сохранить `config.yml` (предупреждение `failed to write config.yml` ожидаемо); источником истины остаются значения в `.env`.
 - После завершения мастера перезапустите сервис, чтобы маршруты мастера отключились.
 
 ---
@@ -157,7 +157,7 @@ sudo chmod 600 /opt/iot-platform-go/etc/.env
 ## nginx (TLS-терминация)
 
 ```nginx
-# /etc/nginx/sites-available/iot-platform
+# /etc/nginx/sites-available/cogitor-iot
 map $http_upgrade $connection_upgrade {
     default upgrade;
     ''      close;
@@ -202,7 +202,7 @@ server {
 ```
 
 ```bash
-sudo ln -s /etc/nginx/sites-available/iot-platform /etc/nginx/sites-enabled/
+sudo ln -s /etc/nginx/sites-available/cogitor-iot /etc/nginx/sites-enabled/
 sudo certbot --nginx -d iot.cogitor.dev
 sudo nginx -t && sudo systemctl reload nginx
 ```
@@ -228,7 +228,7 @@ sudo nginx -t && sudo systemctl reload nginx
 | `iot-mqtt.cogitor.dev` → IP сервера | DNS only | `mqtt://iot-mqtt.cogitor.dev:1883`, `mqtts://iot-mqtt.cogitor.dev:8883` |
 
 ```bash
-# /opt/iot-platform-go/etc/.env
+# /opt/cogitor-iot/etc/.env
 PUBLIC_BASE_URL=https://iot.cogitor.dev
 BROKER_HOST_PUBLIC=iot-mqtt.cogitor.dev
 MQTT_WS_PUBLIC_URL=wss://iot.cogitor.dev/mqtt
@@ -250,8 +250,8 @@ Workflow **`.gitea/workflows/deploy-vds.yml`** — push в ветку `vds` ил
 
 1. Собирает web UI (`npm ci && npm run build`, Node 22)
 2. Собирает Go-бинарник (`CGO_ENABLED=0 GOOS=linux GOARCH=amd64`)
-3. `scp` бинарник + `deploy/iot-platform.service` на сервер, запускает `deploy/remote-deploy.sh`
-4. Устанавливает юнит, если он изменился, `systemctl restart iot-platform`
+3. `scp` бинарник + `deploy/cogitor-iot.service` на сервер, запускает `deploy/remote-deploy.sh`
+4. Устанавливает юнит, если он изменился, `systemctl restart cogitor-iot`
 5. Проверка health: `curl http://127.0.0.1:8080/healthz`
 
 > **Известная проблема**: `deploy-vds.yml` (и `build-deb.yml`) фиксируют `go-version: "1.25.x"`, тогда как `go.mod` требует `go 1.27.0`, а `Dockerfile` использует `golang:1.27-bookworm`. Если сборка падает на проверке версии Go, поднимите версию в workflow до `1.27.x` (или положитесь на автозагрузку toolchain).
@@ -260,23 +260,23 @@ Workflow **`.gitea/workflows/deploy-vds.yml`** — push в ветку `vds` ил
 
 | Секрет | Значение |
 |--------|---------|
-| `IOT_DEPLOY_HOST` | IP или домен сервера (`iot.cogitor.dev`) |
-| `IOT_DEPLOY_USER` | SSH-пользователь с sudo NOPASSWD |
-| `IOT_DEPLOY_SSH_KEY` | Приватный ключ ed25519 (публичный в `authorized_keys`) |
+| `COGITOR_DEPLOY_HOST` | IP или домен сервера (`iot.cogitor.dev`) |
+| `COGITOR_DEPLOY_USER` | SSH-пользователь с sudo NOPASSWD |
+| `COGITOR_DEPLOY_SSH_KEY` | Приватный ключ ed25519 (публичный в `authorized_keys`) |
 
 ### Ручной деплой
 
 ```bash
 # Локально — собрать и загрузить
 make build-linux
-scp bin/platform darvik@HOST:/tmp/iot-platform.new
+scp bin/platform darvik@HOST:/tmp/cogitor-iot.new
 
 # На сервере — установить и перезапустить
 ssh darvik@HOST '
-  sudo install -o iot -g iot -m 755 /tmp/iot-platform.new /opt/iot-platform-go/bin/platform
-  sudo systemctl restart iot-platform
+  sudo install -o cogitor-iot -g cogitor-iot -m 755 /tmp/cogitor-iot.new /opt/cogitor-iot/bin/platform
+  sudo systemctl restart cogitor-iot
   sleep 2
-  systemctl is-active --quiet iot-platform && echo "OK" || echo "FAILED"
+  systemctl is-active --quiet cogitor-iot && echo "OK" || echo "FAILED"
 '
 ```
 
@@ -286,10 +286,10 @@ ssh darvik@HOST '
 
 ```bash
 # Статус сервиса
-sudo systemctl status iot-platform
+sudo systemctl status cogitor-iot
 
 # Логи
-sudo journalctl -u iot-platform -f
+sudo journalctl -u cogitor-iot -f
 
 # Health endpoints
 curl -fsS https://iot.cogitor.dev/healthz   # liveness
@@ -311,7 +311,7 @@ mosquitto_pub -h iot.cogitor.dev -u 'product.device' -P '<token>' -t 'v1/t' -m '
 2. Загружает на сервер
 3. Перезапускает сервис (простой ~2 секунды)
 
-SQLite-база и данные сохраняются в `/opt/iot-platform-go/data/` — не затрагиваются при обновлении. При PostgreSQL данные хранятся на сервере БД; бэкап через `pg_dump` (см. [Эксплуатация → База данных](11-operations.md#база-данных)).
+SQLite-база и данные сохраняются в `/opt/cogitor-iot/data/` — не затрагиваются при обновлении. При PostgreSQL данные хранятся на сервере БД; бэкап через `pg_dump` (см. [Эксплуатация → База данных](11-operations.md#база-данных)).
 
 ---
 
@@ -320,20 +320,20 @@ SQLite-база и данные сохраняются в `/opt/iot-platform-go/
 Альтернатива ручной раскладке выше: собрать `.deb` через `make deb` (запускает `deb/build.sh`, нужен Linux или WSL с `dpkg-deb`, Node и Go). CI-workflow `.gitea/workflows/build-deb.yml` собирает тот же пакет при push в `master` / теги `v*` и на тегах прикладывает его к Gitea Release.
 
 ```bash
-make deb                                   # → dist/iot-platform_<version>_amd64.deb (версия из version.txt)
-sudo dpkg -i dist/iot-platform_<version>_amd64.deb
+make deb                                   # → dist/cogitor-iot_<version>_amd64.deb (версия из version.txt)
+sudo dpkg -i dist/cogitor-iot_<version>_amd64.deb
 ```
 
 | Что | Где |
 |-----|-----|
-| Бинарник | `/opt/iot-platform/bin/platform` |
-| Системный пользователь / группа | `iot-platform` (создаётся в `preinst`, home `/opt/iot-platform`, без login shell) |
-| Конфиг | `/opt/iot-platform/etc/config.yml` (заготовка при первой установке; записывается мастером настройки), необязательный `/opt/iot-platform/etc/.env`, сертификаты в `/opt/iot-platform/etc/certs/` |
-| Данные | `/opt/iot-platform/lib` (файл SQLite по умолчанию `/opt/iot-platform/lib/platform.db`, прошивки в `lib/firmware`) |
-| Логи | `/var/log/iot-platform/platform.log` (ротация через `/etc/logrotate.d/iot-platform`) |
-| systemd-юнит | `/lib/systemd/system/iot-platform.service` (исходник: `deb/iot-platform.service`) |
+| Бинарник | `/opt/cogitor-iot/bin/platform` |
+| Системный пользователь / группа | `cogitor-iot` (создаётся в `preinst`, home `/opt/cogitor-iot`, без login shell) |
+| Конфиг | `/opt/cogitor-iot/etc/config.yml` (заготовка при первой установке; записывается мастером настройки), необязательный `/opt/cogitor-iot/etc/.env`, сертификаты в `/opt/cogitor-iot/etc/certs/` |
+| Данные | `/opt/cogitor-iot/lib` (файл SQLite по умолчанию `/opt/cogitor-iot/lib/platform.db`, прошивки в `lib/firmware`) |
+| Логи | `/var/log/cogitor-iot/platform.log` (ротация через `/etc/logrotate.d/cogitor-iot`) |
+| systemd-юнит | `/lib/systemd/system/cogitor-iot.service` (исходник: `deb/cogitor-iot.service`) |
 
-Юнит запускается от `iot-platform` с `WorkingDirectory=/opt/iot-platform`, `EnvironmentFile=/opt/iot-platform/etc/.env` (необязательный) и `ProtectSystem=strict` с `ReadWritePaths=/opt/iot-platform/etc /opt/iot-platform/lib /var/log/iot-platform`. `postinst` включает и (пере)запускает сервис и печатает адрес мастера `http://<host>:8080`. Так как `/opt/iot-platform/etc` доступен на запись, мастер сохраняет результат в `/opt/iot-platform/etc/config.yml`; при обновлении файл сохраняется. Предупреждения безопасности мастера действуют и здесь — завершите его до открытия порта 8080 наружу.
+Юнит запускается от `cogitor-iot` с `WorkingDirectory=/opt/cogitor-iot`, `EnvironmentFile=/opt/cogitor-iot/etc/.env` (необязательный) и `ProtectSystem=strict` с `ReadWritePaths=/opt/cogitor-iot/etc /opt/cogitor-iot/lib /var/log/cogitor-iot`. `postinst` включает и (пере)запускает сервис и печатает адрес мастера `http://<host>:8080`. Так как `/opt/cogitor-iot/etc` доступен на запись, мастер сохраняет результат в `/opt/cogitor-iot/etc/config.yml`; при обновлении файл сохраняется. Предупреждения безопасности мастера действуют и здесь — завершите его до открытия порта 8080 наружу.
 
 ---
 

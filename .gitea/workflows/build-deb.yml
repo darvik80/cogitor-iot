@@ -47,7 +47,7 @@ jobs:
         run: |
           VERSION="$(tr -d '[:space:]' < version.txt)"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "deb=iot-platform_${VERSION}_amd64.deb" >> "$GITHUB_OUTPUT"
+          echo "deb=cogitor-iot_${VERSION}_amd64.deb" >> "$GITHUB_OUTPUT"
 
       - name: Build .deb
         run: bash deb/build.sh "${{ steps.version.outputs.version }}"
@@ -73,22 +73,22 @@ jobs:
 
       - name: Install SSH key
         env:
-          SSH_KEY: ${{ secrets.IOT_DEPLOY_SSH_KEY }}
+          SSH_KEY: ${{ secrets.COGITOR_DEPLOY_SSH_KEY }}
         run: |
-          test -n "$SSH_KEY" || { echo "missing secret IOT_DEPLOY_SSH_KEY"; exit 1; }
+          test -n "$SSH_KEY" || { echo "missing secret COGITOR_DEPLOY_SSH_KEY"; exit 1; }
           mkdir -p ~/.ssh
           echo "$SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           ssh-keygen -lf ~/.ssh/id_ed25519 || { echo "ERROR: invalid key format"; exit 1; }
-          ssh-keyscan -H "${{ secrets.IOT_DEPLOY_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
+          ssh-keyscan -H "${{ secrets.COGITOR_DEPLOY_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
 
       - name: Upload .deb and install on VDS
         env:
-          HOST: ${{ secrets.IOT_DEPLOY_HOST }}
-          USER: ${{ secrets.IOT_DEPLOY_USER }}
+          HOST: ${{ secrets.COGITOR_DEPLOY_HOST }}
+          USER: ${{ secrets.COGITOR_DEPLOY_USER }}
           DEB: ${{ needs.build.outputs.deb }}
         run: |
-          test -n "$HOST" && test -n "$USER" || { echo "missing IOT_DEPLOY_HOST / IOT_DEPLOY_USER"; exit 1; }
+          test -n "$HOST" && test -n "$USER" || { echo "missing COGITOR_DEPLOY_HOST / COGITOR_DEPLOY_USER"; exit 1; }
           SSH="ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
           SCP="scp -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
           $SCP "$DEB" "$USER@$HOST:/tmp/${DEB}"
@@ -165,7 +165,7 @@ jobs:
             # JSON + terminator stay at the block's base indent so YAML strips
             # them to column 0, where the heredoc needs them.
             cat > release.json <<EOF
-          {"tag_name":"${TAG}","target_commitish":"${GITHUB_SHA}","name":"v${VERSION}","body":"IoT Platform Go v${VERSION}\n\n**Install:**\n\`\`\`\nsudo dpkg -i ${DEB}\nsudo apt-get install -f\n\`\`\`\n\nAfter installation open \`http://<host>:8080\` to run the setup wizard."}
+          {"tag_name":"${TAG}","target_commitish":"${GITHUB_SHA}","name":"v${VERSION}","body":"Cogitor-IoT v${VERSION}\n\n**Install:**\n\`\`\`\nsudo dpkg -i ${DEB}\nsudo apt-get install -f\n\`\`\`\n\nAfter installation open \`http://<host>:8080\` to run the setup wizard."}
           EOF
             RELEASE_ID="$(curl -k -sSf -X POST -H "$AUTH" -H 'Content-Type: application/json' \
               --data-binary @release.json "${API}/releases" | first_id)"

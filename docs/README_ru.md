@@ -1,4 +1,4 @@
-# Cogitor IoT Platform — Документация
+# Cogitor-IoT — Документация
 
 [English version](README_en.md)
 

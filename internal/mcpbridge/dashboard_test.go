@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/services"
 )
 
 func newTestPlatform(t *testing.T) (*services.Platform, int64, int64) {

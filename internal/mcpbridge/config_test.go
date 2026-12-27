@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/services"
 )
 
 func strPtr(s string) *string { return &s }

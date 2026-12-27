@@ -14,7 +14,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/models"
 )
 
 // AccountRef is a compact per-account role descriptor embedded in JWT claims.

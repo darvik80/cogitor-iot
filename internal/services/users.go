@@ -16,10 +16,10 @@ import (
 	"strings"
 	"time"
 
-	"cogitor-iot-platform/internal/auth"
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/mail"
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/auth"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/mail"
+	"cogitor-iot/internal/models"
 )
 
 var loginRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9._-]{2,31}$`)

@@ -1,4 +1,4 @@
-# Cogitor IoT Platform — Требования к продукту
+# Cogitor-IoT — Требования к продукту
 
 > **Версия**: 1.0
 > **Статус**: Активен
@@ -12,7 +12,7 @@
 
 ## 1. Видение
 
-Cogitor IoT Platform — **self-hosted, одно-бинарный IoT-бэкенд и операционный дашборд** для управления любыми устройствами, подключающимися по MQTT и соблюдающими конвенцию платформы (нативную, Alink или ThingsBoard). Предоставляет всё необходимое для небольшого/среднего развёртывания — подключение устройств, приём телеметрии, RPC, OTA-обновления, автоматизацию и интеграцию с LLM — без облачных сервисов.
+Cogitor-IoT — **self-hosted, одно-бинарный IoT-бэкенд и операционный дашборд** для управления любыми устройствами, подключающимися по MQTT и соблюдающими конвенцию платформы (нативную, Alink или ThingsBoard). Предоставляет всё необходимое для небольшого/среднего развёртывания — подключение устройств, приём телеметрии, RPC, OTA-обновления, автоматизацию и интеграцию с LLM — без облачных сервисов.
 
 Главный принцип: **один процесс, один бинарник, без внешнего SaaS**.
 
@@ -194,7 +194,7 @@ Cogitor IoT Platform — **self-hosted, одно-бинарный IoT-бэкен
 | NF-07 | Производительность | SQLite WAL (параллельное чтение при записи); PostgreSQL для крупных инсталляций |
 | NF-08 | Производительность | WebSocket fan-out (без polling) |
 | NF-09 | Надёжность | LWT; pending OTA на переподключение |
-| NF-10 | Конфигурация | Каскад: env → `./config.yml` → `/opt/iot-platform/etc/config.yml` (`.env` бинарник не читает) |
+| NF-10 | Конфигурация | Каскад: env → `./config.yml` → `/opt/cogitor-iot/etc/config.yml` (`.env` бинарник не читает) |
 | NF-11 | Обслуживание | Миграции в `internal/db/migrations/`; автоприменение |
 | NF-12 | Расширяемость | Каталог плагинов с `init()`; form-driven UI |
 
@@ -212,7 +212,7 @@ graph TB
         ESP3["Камера / Другое"]
     end
 
-    subgraph Platform["Cogitor IoT Platform (один Go бинарник)"]
+    subgraph Platform["Cogitor-IoT (один Go бинарник)"]
         subgraph Transport["MQTT Транспорт"]
             Broker["MQTT Broker<br/>(mochi-mqtt, встроенный)<br/>TCP :1883 · WS :8083 · TLS :8883"]
             ACL["Auth hook + ACL<br/>(product.device / extplg_account_id)"]
@@ -332,8 +332,8 @@ graph TB
 | `MQTT_ADDR` | `:1883` | MQTT TCP-слушатель |
 | `MQTT_TLS_ADDR` | `:8883` | MQTT over TLS (активен только при заданных `MQTT_TLS_CERT` + `MQTT_TLS_KEY`) |
 | `DATABASE_DRIVER` | `sqlite` | `sqlite` \| `postgres` |
-| `DATABASE_DSN` | `/opt/iot-platform/lib/platform.db` | Путь к файлу SQLite или URL PostgreSQL (`postgres://…`) |
-| `SQLITE_PATH` | `/opt/iot-platform/lib/platform.db` | Устаревший алиас файла SQLite (используется, если `DATABASE_DSN` пуст) |
+| `DATABASE_DSN` | `/opt/cogitor-iot/lib/platform.db` | Путь к файлу SQLite или URL PostgreSQL (`postgres://…`) |
+| `SQLITE_PATH` | `/opt/cogitor-iot/lib/platform.db` | Устаревший алиас файла SQLite (используется, если `DATABASE_DSN` пуст) |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Публичный URL (OTA, email, OAuth) |
 | `JWT_SECRET` | dev-значение | Ключ подписи JWT — **сменить в production** (мастер настройки генерирует его сам) |
 | `TIMEZONE` | `UTC` | Часовая зона для расписаний и тихих часов |
@@ -347,7 +347,7 @@ graph TB
 
 1. Переменные окружения (OS env)
 2. `./config.yml`
-3. `/opt/iot-platform/etc/config.yml`
+3. `/opt/cogitor-iot/etc/config.yml`
 
 Бинарник не читает файлы `.env`; `.env` полезен, только если Docker Compose или systemd `EnvironmentFile=` передаёт его в окружение процесса.
 
@@ -360,19 +360,19 @@ graph TB
 Образ платформы собирается из корневого `Dockerfile` и запускается через `docker run` или корневой `docker-compose.yml` (см. [13-deploy-docker.md](13-deploy-docker.md)):
 
 ```bash
-docker build -t iot-platform-go .
-docker run -d --name iot-platform-go \
+docker build -t cogitor-iot .
+docker run -d --name cogitor-iot \
   -p 8080:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v /srv/iot-platform/data:/opt/iot-platform/lib \
-  -v /srv/iot-platform/etc:/opt/iot-platform/etc \
-  iot-platform-go
+  -v /srv/cogitor-iot/data:/opt/cogitor-iot/lib \
+  -v /srv/cogitor-iot/etc:/opt/cogitor-iot/etc \
+  cogitor-iot
 ```
 
 `docker-compose.yml` запускает сервис `platform` (образ с Docker Hub или локальная сборка, порты и папки хоста — из `.env`) и опциональный Node-RED (`--profile nodered`, порт 1880).
 
 ### Debian-пакет
 
-`make deb` собирает `dist/iot-platform_<version>_amd64.deb` (systemd-юнит, всё в `/opt/iot-platform/{bin,etc,lib}`). См. [12-deploy-vds.md](12-deploy-vds.md).
+`make deb` собирает `dist/cogitor-iot_<version>_amd64.deb` (systemd-юнит, всё в `/opt/cogitor-iot/{bin,etc,lib}`). См. [12-deploy-vds.md](12-deploy-vds.md).
 
 ### Bare Metal (разработка)
 
@@ -384,9 +384,9 @@ make build        # web UI + Go binary → bin/platform.exe
 ### Synology NAS
 
 - Gitea CI собирает образ на push в `master`
-- Монтирование `/volume1/docker/iot-platform-go/data` → `/opt/iot-platform/lib` для SQLite
-- Монтирование `/volume1/docker/iot-platform-go/etc` → `/opt/iot-platform/etc` (там `config.yml`, записанный мастером настройки; `.env` оттуда не читается)
-- Порты и папки хоста — переменные репозитория Gitea (`IOT_HTTP_PORT`, `IOT_HOST_DIR`, …)
+- Монтирование `/volume1/docker/cogitor-iot/data` → `/opt/cogitor-iot/lib` для SQLite
+- Монтирование `/volume1/docker/cogitor-iot/etc` → `/opt/cogitor-iot/etc` (там `config.yml`, записанный мастером настройки; `.env` оттуда не читается)
+- Порты и папки хоста — переменные репозитория Gitea (`COGITOR_HTTP_PORT`, `COGITOR_HOST_DIR`, …)
 
 ---
 

@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/protocol"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/protocol"
+	"cogitor-iot/internal/services"
 )
 
 func (b *Broker) handle(topic string, payload []byte, userID string) {

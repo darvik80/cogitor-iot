@@ -9,7 +9,7 @@
 | **Область** | архитектура multi-instance deployment, RabbitMQ-based cluster, external plugin SDK |
 | **Каноническая версия** | этот документ ведётся на русском; английский ([en/17-ha-architecture.md](../en/17-ha-architecture.md)) — сокращённое изложение основных разделов |
 
-> ⚠️ **Проектный документ для v2.x — не реализован.** В текущем коде нет RabbitMQ/AMQP, нет SSE и нет кластеризации: один бинарник (`cmd/platform`) со встроенным брокером mochi-mqtt, real-time обновления идут через WebSocket `/api/v1/ws`, внешние плагины работают только по MQTT, `pkg/plugin-sdk`, `platform-cluster` и `platform-worker` отсутствуют. Текущее поведение — в [01-prd](01-prd.md) и [11-operations](11-operations.md).
+> ⚠️ **Проектный документ для v2.x — не реализован.** В текущем коде нет RabbitMQ/AMQP, нет SSE и нет кластеризации: один бинарник (`cmd/cogitor-iot`) со встроенным брокером mochi-mqtt, real-time обновления идут через WebSocket `/api/v1/ws`, внешние плагины работают только по MQTT, `pkg/plugin-sdk`, `platform-cluster` и `platform-worker` отсутствуют. Текущее поведение — в [01-prd](01-prd.md) и [11-operations](11-operations.md).
 
 Этот документ описывает **HA/clustering** архитектуру платформы — multi-instance deployment для горизонтального масштабирования. Документ является **продолжением** [16-multi-account.md](16-multi-account.md), который описывает single-instance режим (v1.0..v1.6).
 
@@ -56,7 +56,7 @@
 ### 1.2 Monorepo структура
 
 ```
-iot-platform-go/
+cogitor-iot/
 ├── cmd/
 │   ├── platform-single/       # Single mode (v1.x)
 │   ├── platform-cluster/      # Cluster instance (v2.x)
@@ -643,7 +643,7 @@ sequenceDiagram
 
 ### 4.1 Пакет
 
-`pkg/plugin-sdk` — публичный Go модуль, можно `go get github.com/iot-platform/plugin-sdk`.
+`pkg/plugin-sdk` — публичный Go модуль, можно `go get github.com/cogitor-iot/plugin-sdk`.
 
 ### 4.2 API
 

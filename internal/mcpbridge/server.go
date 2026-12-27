@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"strings"
 
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/models"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// NewServer builds an MCP server exposing Cogitor IoT device tools.
+// NewServer builds an MCP server exposing Cogitor-IoT device tools.
 func NewServer(backend Backend) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{
 		Name:    "cogitor-iot",

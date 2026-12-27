@@ -9,9 +9,9 @@ import (
 
 	"github.com/mochi-mqtt/server/v2/packets"
 
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/protocol"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/protocol"
+	"cogitor-iot/internal/services"
 )
 
 // newTBBroker provisions one thingsboard-style device in alice's account and

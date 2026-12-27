@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strconv"
 
-	"cogitor-iot-platform/internal/auth"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/auth"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/services"
 )
 
 var errNotFound = errors.New("not found")

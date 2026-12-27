@@ -91,7 +91,7 @@ The `email` field accepts **login or email**.
 |-----|---------|-------------|
 | `EMAIL_MODE` | `log` | `log` — link in stdout; `smtp` — send email; `resend` — send email through the Resend API |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | — | Required for `smtp` mode |
-| `RESEND_API_KEY` / `RESEND_FROM` | — | Required for `resend` mode: the Resend API key and the verified from-address. `Cogitor IoT <alerts@example.com>` is accepted |
+| `RESEND_API_KEY` / `RESEND_FROM` | — | Required for `resend` mode: the Resend API key and the verified from-address. `Cogitor-IoT <alerts@example.com>` is accepted |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Verification links, Google callback, OTA URLs |
 | `REQUIRE_EMAIL_VERIFY` | `false` | Require verification for login |
 | `REGISTER_ENABLED` | `true` | Allow self-registration |

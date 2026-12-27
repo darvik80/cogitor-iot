@@ -15,18 +15,18 @@ Internet
   ├── wss://iot.cogitor.dev/mqtt     → nginx → localhost:8083 (WS)
   └── iot.cogitor.dev:1883           → MQTT TCP (direct)
                                             │
-                                      ┌─────┴─────┐
-                                      │  systemd   │
-                                      │ iot-platform│
-                                      │  (Go binary)│
-                                      └─────┬─────┘
+                                      ┌──────┴──────┐
+                                      │   systemd   │
+                                      │ cogitor-iot │
+                                      │ (Go binary) │
+                                      └──────┬──────┘
                                             │
                                       SQLite WAL
-                                      /opt/iot-platform-go/data/
+                                      /opt/cogitor-iot/data/
                                       (or PostgreSQL via DATABASE_DSN)
 ```
 
-Two installation options are described below: a manual layout under `/opt/iot-platform-go` (used by the `deploy-vds.yml` CI workflow) and the [Debian package](#debian-package) (`make deb`) with its own layout.
+Two installation options are described below: a manual layout under `/opt/cogitor-iot` (used by the `deploy-vds.yml` CI workflow) and the [Debian package](#debian-package) (`make deb`) with its own layout.
 
 ---
 
@@ -48,37 +48,37 @@ Two installation options are described below: a manual layout under `/opt/iot-pl
 
 ```bash
 # On the server
-sudo useradd -r -m -d /opt/iot-platform-go -s /usr/sbin/nologin iot
-sudo mkdir -p /opt/iot-platform-go/{bin,data,etc}
-sudo chown -R iot:iot /opt/iot-platform-go
+sudo useradd -r -m -d /opt/cogitor-iot -s /usr/sbin/nologin cogitor-iot
+sudo mkdir -p /opt/cogitor-iot/{bin,data,etc}
+sudo chown -R cogitor-iot:cogitor-iot /opt/cogitor-iot
 ```
 
 ### 2. Systemd unit
 
 ```ini
-# /etc/systemd/system/iot-platform.service
+# /etc/systemd/system/cogitor-iot.service
 [Unit]
-Description=IoT Platform (Go)
+Description=Cogitor-IoT
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=iot
-Group=iot
-WorkingDirectory=/opt/iot-platform-go
-EnvironmentFile=/opt/iot-platform-go/etc/.env
-ExecStart=/opt/iot-platform-go/bin/platform
+User=cogitor-iot
+Group=cogitor-iot
+WorkingDirectory=/opt/cogitor-iot
+EnvironmentFile=/opt/cogitor-iot/etc/.env
+ExecStart=/opt/cogitor-iot/bin/platform
 Restart=on-failure
 RestartSec=5
 StandardOutput=journal
 StandardError=journal
-SyslogIdentifier=iot-platform
+SyslogIdentifier=cogitor-iot
 
 # Hardening
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=/opt/iot-platform-go/data
+ReadWritePaths=/opt/cogitor-iot/data
 ProtectHome=true
 PrivateTmp=true
 
@@ -88,7 +88,7 @@ WantedBy=multi-user.target
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable iot-platform
+sudo systemctl enable cogitor-iot
 ```
 
 ### 3. Environment variables
@@ -96,7 +96,7 @@ sudo systemctl enable iot-platform
 The binary itself does not read `.env`; here the file is loaded by systemd via `EnvironmentFile=` in the unit above. Values set here are OS env and therefore override any `config.yml`.
 
 ```bash
-sudo tee /opt/iot-platform-go/etc/.env << 'EOF'
+sudo tee /opt/cogitor-iot/etc/.env << 'EOF'
 # --- Required ---
 PUBLIC_BASE_URL=https://iot.cogitor.dev
 JWT_SECRET=<generate-random-64-chars>
@@ -107,7 +107,7 @@ MQTT_WS_PUBLIC_URL=wss://iot.cogitor.dev/mqtt
 
 # --- Database (SQLite default; or DATABASE_DRIVER=postgres + postgres:// DSN) ---
 DATABASE_DRIVER=sqlite
-DATABASE_DSN=/opt/iot-platform-go/data/platform.db
+DATABASE_DSN=/opt/cogitor-iot/data/platform.db
 
 # --- Network ---
 HTTP_ADDR=:8080
@@ -119,8 +119,8 @@ TELEMETRY_RETENTION_DAYS=30
 LOG_LEVEL=info
 EOF
 
-sudo chown iot:iot /opt/iot-platform-go/etc/.env
-sudo chmod 600 /opt/iot-platform-go/etc/.env
+sudo chown cogitor-iot:cogitor-iot /opt/cogitor-iot/etc/.env
+sudo chmod 600 /opt/cogitor-iot/etc/.env
 ```
 
 ### 4. First start — setup wizard
@@ -128,8 +128,8 @@ sudo chmod 600 /opt/iot-platform-go/etc/.env
 There is no admin in env (`ADMIN_*` variables are ignored). On the first start the database is empty, so the platform serves the **setup wizard** on `:8080` (`/setup`, API `/api/v1/setup/*`) instead of the dashboard. It creates the admin user and the default account — see [Operations → setup wizard](11-operations.md#first-start-setup-wizard).
 
 - The setup endpoints are unauthenticated — open the wizard **before** enabling the public nginx site, e.g. via `ssh -L 8080:127.0.0.1:8080 user@HOST` and `http://localhost:8080/setup`.
-- In step 1 set the DSN to the same value as `DATABASE_DSN` in `.env` (`/opt/iot-platform-go/data/platform.db`); the wizard's default `/opt/iot-platform/lib/platform.db` is not writable under this unit's `ProtectSystem=strict`.
-- With this unit only `/opt/iot-platform-go/data` is writable, so the wizard cannot persist `config.yml` (a `failed to write config.yml` warning is expected); the values in `.env` remain the source of truth.
+- In step 1 set the DSN to the same value as `DATABASE_DSN` in `.env` (`/opt/cogitor-iot/data/platform.db`); the wizard's default `/opt/cogitor-iot/lib/platform.db` is not writable under this unit's `ProtectSystem=strict`.
+- With this unit only `/opt/cogitor-iot/data` is writable, so the wizard cannot persist `config.yml` (a `failed to write config.yml` warning is expected); the values in `.env` remain the source of truth.
 - Restart the service after the wizard completes so the setup routes are unmounted.
 
 ---
@@ -137,7 +137,7 @@ There is no admin in env (`ADMIN_*` variables are ignored). On the first start t
 ## nginx (TLS termination)
 
 ```nginx
-# /etc/nginx/sites-available/iot-platform
+# /etc/nginx/sites-available/cogitor-iot
 map $http_upgrade $connection_upgrade {
     default upgrade;
     ''      close;
@@ -182,7 +182,7 @@ server {
 ```
 
 ```bash
-sudo ln -s /etc/nginx/sites-available/iot-platform /etc/nginx/sites-enabled/
+sudo ln -s /etc/nginx/sites-available/cogitor-iot /etc/nginx/sites-enabled/
 sudo certbot --nginx -d iot.cogitor.dev
 sudo nginx -t && sudo systemctl reload nginx
 ```
@@ -208,7 +208,7 @@ Cloudflare's proxy (orange cloud) passes only HTTP(S) and WebSocket on standard 
 | `iot-mqtt.cogitor.dev` → server IP | DNS only | `mqtt://iot-mqtt.cogitor.dev:1883`, `mqtts://iot-mqtt.cogitor.dev:8883` |
 
 ```bash
-# /opt/iot-platform-go/etc/.env
+# /opt/cogitor-iot/etc/.env
 PUBLIC_BASE_URL=https://iot.cogitor.dev
 BROKER_HOST_PUBLIC=iot-mqtt.cogitor.dev
 MQTT_WS_PUBLIC_URL=wss://iot.cogitor.dev/mqtt
@@ -230,8 +230,8 @@ Workflow **`.gitea/workflows/deploy-vds.yml`** — push to `vds` branch or manua
 
 1. Builds web UI (`npm ci && npm run build`, Node 22)
 2. Builds Go binary (`CGO_ENABLED=0 GOOS=linux GOARCH=amd64`)
-3. `scp` binary + `deploy/iot-platform.service` to server, runs `deploy/remote-deploy.sh`
-4. Installs the unit if changed, `systemctl restart iot-platform`
+3. `scp` binary + `deploy/cogitor-iot.service` to server, runs `deploy/remote-deploy.sh`
+4. Installs the unit if changed, `systemctl restart cogitor-iot`
 5. Health check: `curl http://127.0.0.1:8080/healthz`
 
 > **Known issue**: `deploy-vds.yml` (and `build-deb.yml`) pin `go-version: "1.25.x"`, while `go.mod` requires `go 1.27.0` and the `Dockerfile` uses `golang:1.27-bookworm`. Bump the workflows to `1.27.x` (or rely on Go toolchain auto-download) if the build fails on the Go version check.
@@ -240,23 +240,23 @@ Workflow **`.gitea/workflows/deploy-vds.yml`** — push to `vds` branch or manua
 
 | Secret | Value |
 |--------|-------|
-| `IOT_DEPLOY_HOST` | Server IP or domain (`iot.cogitor.dev`) |
-| `IOT_DEPLOY_USER` | SSH user with sudo NOPASSWD |
-| `IOT_DEPLOY_SSH_KEY` | ed25519 private key (pubkey in `authorized_keys`) |
+| `COGITOR_DEPLOY_HOST` | Server IP or domain (`iot.cogitor.dev`) |
+| `COGITOR_DEPLOY_USER` | SSH user with sudo NOPASSWD |
+| `COGITOR_DEPLOY_SSH_KEY` | ed25519 private key (pubkey in `authorized_keys`) |
 
 ### Manual deploy
 
 ```bash
 # Locally — build and upload
 make build-linux
-scp bin/platform darvik@HOST:/tmp/iot-platform.new
+scp bin/platform darvik@HOST:/tmp/cogitor-iot.new
 
 # On server — install and restart
 ssh darvik@HOST '
-  sudo install -o iot -g iot -m 755 /tmp/iot-platform.new /opt/iot-platform-go/bin/platform
-  sudo systemctl restart iot-platform
+  sudo install -o cogitor-iot -g cogitor-iot -m 755 /tmp/cogitor-iot.new /opt/cogitor-iot/bin/platform
+  sudo systemctl restart cogitor-iot
   sleep 2
-  systemctl is-active --quiet iot-platform && echo "OK" || echo "FAILED"
+  systemctl is-active --quiet cogitor-iot && echo "OK" || echo "FAILED"
 '
 ```
 
@@ -266,10 +266,10 @@ ssh darvik@HOST '
 
 ```bash
 # Service status
-sudo systemctl status iot-platform
+sudo systemctl status cogitor-iot
 
 # Logs
-sudo journalctl -u iot-platform -f
+sudo journalctl -u cogitor-iot -f
 
 # Health endpoints
 curl -fsS https://iot.cogitor.dev/healthz   # liveness
@@ -291,7 +291,7 @@ On push to `vds` — CI automatically:
 2. Uploads to server
 3. Restarts service (~2 seconds downtime)
 
-SQLite database and data in `/opt/iot-platform-go/data/` — not affected during updates. With PostgreSQL the data lives in the database server; back it up with `pg_dump` (see [Operations → Database](11-operations.md#database)).
+SQLite database and data in `/opt/cogitor-iot/data/` — not affected during updates. With PostgreSQL the data lives in the database server; back it up with `pg_dump` (see [Operations → Database](11-operations.md#database)).
 
 ---
 
@@ -300,20 +300,20 @@ SQLite database and data in `/opt/iot-platform-go/data/` — not affected during
 Alternative to the manual layout above: build a `.deb` with `make deb` (runs `deb/build.sh`, needs Linux or WSL with `dpkg-deb`, Node and Go). The CI workflow `.gitea/workflows/build-deb.yml` builds the same package on push to `master` / `v*` tags and attaches it to a Gitea Release on tags.
 
 ```bash
-make deb                                   # → dist/iot-platform_<version>_amd64.deb (version from version.txt)
-sudo dpkg -i dist/iot-platform_<version>_amd64.deb
+make deb                                   # → dist/cogitor-iot_<version>_amd64.deb (version from version.txt)
+sudo dpkg -i dist/cogitor-iot_<version>_amd64.deb
 ```
 
 | Item | Location |
 |------|----------|
-| Binary | `/opt/iot-platform/bin/platform` |
-| System user / group | `iot-platform` (created by `preinst`, home `/opt/iot-platform`, no login shell) |
-| Config | `/opt/iot-platform/etc/config.yml` (placeholder on fresh install; written by the setup wizard), optional `/opt/iot-platform/etc/.env`, certs in `/opt/iot-platform/etc/certs/` |
-| Data | `/opt/iot-platform/lib` (default SQLite file `/opt/iot-platform/lib/platform.db`, firmware in `lib/firmware`) |
-| Logs | `/var/log/iot-platform/platform.log` (rotated by `/etc/logrotate.d/iot-platform`) |
-| systemd unit | `/lib/systemd/system/iot-platform.service` (source: `deb/iot-platform.service`) |
+| Binary | `/opt/cogitor-iot/bin/platform` |
+| System user / group | `cogitor-iot` (created by `preinst`, home `/opt/cogitor-iot`, no login shell) |
+| Config | `/opt/cogitor-iot/etc/config.yml` (placeholder on fresh install; written by the setup wizard), optional `/opt/cogitor-iot/etc/.env`, certs in `/opt/cogitor-iot/etc/certs/` |
+| Data | `/opt/cogitor-iot/lib` (default SQLite file `/opt/cogitor-iot/lib/platform.db`, firmware in `lib/firmware`) |
+| Logs | `/var/log/cogitor-iot/platform.log` (rotated by `/etc/logrotate.d/cogitor-iot`) |
+| systemd unit | `/lib/systemd/system/cogitor-iot.service` (source: `deb/cogitor-iot.service`) |
 
-The platform unit runs as `iot-platform` with `WorkingDirectory=/opt/iot-platform`, optional `EnvironmentFile=/opt/iot-platform/etc/.env` and `ProtectSystem=strict` with `ReadWritePaths=/opt/iot-platform/etc /opt/iot-platform/lib /var/log/iot-platform`. `postinst` enables and (re)starts the service and prints the wizard URL `http://<host>:8080`. Because `/opt/iot-platform/etc` is writable, the wizard persists its result to `/opt/iot-platform/etc/config.yml`; upgrades keep that file. The same setup-wizard security caveats apply — finish it before exposing port 8080.
+The platform unit runs as `cogitor-iot` with `WorkingDirectory=/opt/cogitor-iot`, optional `EnvironmentFile=/opt/cogitor-iot/etc/.env` and `ProtectSystem=strict` with `ReadWritePaths=/opt/cogitor-iot/etc /opt/cogitor-iot/lib /var/log/cogitor-iot`. `postinst` enables and (re)starts the service and prints the wizard URL `http://<host>:8080`. Because `/opt/cogitor-iot/etc` is writable, the wizard persists its result to `/opt/cogitor-iot/etc/config.yml`; upgrades keep that file. The same setup-wizard security caveats apply — finish it before exposing port 8080.
 
 ---
 

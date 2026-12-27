@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"testing"
 
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/db"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/db"
 )
 
 func TestRunRetentionDeletesOldRowsIncludingIngestDedup(t *testing.T) {

@@ -6,8 +6,8 @@ import (
 
 	mochi "github.com/mochi-mqtt/server/v2"
 
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
 )
 
 const mqttEventCap = 250

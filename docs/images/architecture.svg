@@ -18,12 +18,12 @@
   </defs>
 
   <rect width="1400" height="900" fill="#0d1020"/>
-  <text x="30" y="46" class="title">Cogitor IoT Platform &#8212; architecture (v1.12.0)</text>
+  <text x="30" y="46" class="title">Cogitor-IoT &#8212; architecture (v1.12.0)</text>
   <text x="1370" y="46" class="muted" text-anchor="end">single process &#183; multi-account &#183; SQLite or PostgreSQL</text>
 
   <!-- Platform container -->
   <rect x="270" y="80" width="820" height="792" rx="14" fill="#1a1a2e" stroke="#2f3f73" stroke-width="1.5"/>
-  <text x="290" y="110" fill="#eee" font-size="15" font-weight="600">Cogitor IoT Platform &#8212; single Go binary (cmd/platform)</text>
+  <text x="290" y="110" fill="#eee" font-size="15" font-weight="600">Cogitor-IoT &#8212; single Go binary (cmd/cogitor-iot)</text>
 
   <!-- Ingress row -->
   <rect x="290" y="126" width="780" height="126" rx="8" class="row"/>
@@ -103,7 +103,7 @@
     <text x="488" y="714" class="bt">Database: SQLite (WAL) or PostgreSQL</text><text x="488" y="732" class="bs">accounts &#183; users &#183; products &#183; devices &#183; telemetry</text><text x="488" y="747" class="bs">events &#183; logs &#183; OTA &#183; plugins &#183; audit &#183; monitoring &#183; settings</text>
 
     <rect x="684" y="692" width="376" height="62" rx="6" class="item"/><rect x="684" y="692" width="4" height="62" fill="#a855f7"/>
-    <text x="872" y="714" class="bt">Data directory &amp; config</text><text x="872" y="732" class="bs">firmware/*.bin &#183; MQTT TLS certs</text><text x="872" y="747" class="bs">config.yml (env &gt; ./config.yml &gt; /etc/iot-platform)</text>
+    <text x="872" y="714" class="bt">Data directory &amp; config</text><text x="872" y="732" class="bs">firmware/*.bin &#183; MQTT TLS certs</text><text x="872" y="747" class="bs">config.yml (env &gt; ./config.yml &gt; /opt/cogitor-iot/etc)</text>
   </g>
 
   <!-- Web UI row -->

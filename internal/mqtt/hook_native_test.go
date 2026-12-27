@@ -6,9 +6,9 @@ import (
 	mochi "github.com/mochi-mqtt/server/v2"
 	"github.com/mochi-mqtt/server/v2/packets"
 
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/protocol"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/protocol"
+	"cogitor-iot/internal/services"
 )
 
 // connectPacket builds the packet OnConnectAuthenticate receives on a real CONNECT.

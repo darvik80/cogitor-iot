@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/plugins"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/plugins"
 )
 
 func TestBindLEDGarlandPlugin(t *testing.T) {

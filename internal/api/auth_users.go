@@ -8,8 +8,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"cogitor-iot-platform/internal/auth"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/auth"
+	"cogitor-iot/internal/services"
 )
 
 func (s *Server) requireAdmin(h http.HandlerFunc) http.HandlerFunc {
@@ -41,7 +41,7 @@ func (s *Server) authConfig(w http.ResponseWriter, r *http.Request) {
 			"register_enabled":     false,
 			"require_email_verify": false,
 			"google_enabled":       false,
-			"platform_name":        "IoT Platform",
+			"platform_name":        "Cogitor-IoT",
 		})
 		return
 	}

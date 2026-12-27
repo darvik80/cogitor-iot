@@ -21,7 +21,7 @@
 
 ## 1. Обзор
 
-Внешние плагины расширяют логику IoT Platform **без перекомпиляции Go-бинарника**.
+Внешние плагины расширяют логику Cogitor-IoT **без перекомпиляции Go-бинарника**.
 Работают как отдельные процессы (любой язык), общаются с платформой через
 **MQTT** (подписка на шину правил). Транспорты **HTTP** (webhook/polling) и **gRPC** запланированы.
 
@@ -67,7 +67,7 @@ MQTT-транспортом плагин видит события шины пр
 
 ```mermaid
 graph TB
-    subgraph Platform["IoT Platform (Go)"]
+    subgraph Platform["Cogitor-IoT"]
         subgraph Ingest[" "]
             Bus["Шина устройств<br/>(MQTT ingest)"]
             Hub["PluginHub<br/>(ticker, dispatch)"]
@@ -774,7 +774,7 @@ Authorization: Bearer <admin JWT>
 
 ```python
 #!/usr/bin/env python3
-"""temp_alert_plugin.py — Пример внешнего плагина IoT Platform.
+"""temp_alert_plugin.py — Пример внешнего плагина Cogitor-IoT.
 
 Получает события телеметрии от платформы.
 При превышении температуры порога — вызывает set_fan RPC на устройстве.

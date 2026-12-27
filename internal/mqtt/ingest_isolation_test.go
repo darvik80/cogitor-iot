@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/protocol"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/protocol"
+	"cogitor-iot/internal/services"
 )
 
 // newIsolationBroker builds a broker (not started) over a platform with two

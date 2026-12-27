@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/models"
 )
 
 // ── Sub-structs ──────────────────────────────────────────────────────
@@ -175,7 +175,7 @@ func Load() Config {
 	// Database driver auto-detection with backward compatibility
 	driver := getenv("DATABASE_DRIVER", "", "DATABASE_DRIVER")
 	dsn := getenv("DATABASE_DSN", "", "DATABASE_DSN")
-	sqlitePath := getenv("SQLITE_PATH", "/opt/iot-platform/lib/platform.db", "DATABASE_SQLITE_PATH")
+	sqlitePath := getenv("SQLITE_PATH", "/opt/cogitor-iot/lib/platform.db", "DATABASE_SQLITE_PATH")
 
 	// If no explicit driver, check for legacy SQLITE_PATH or default to sqlite
 	if driver == "" {
@@ -189,7 +189,7 @@ func Load() Config {
 	} else if dsn == "" {
 		// If driver is set but DSN is empty, use default for that driver
 		if driver == "postgres" {
-			dsn = "postgres://localhost:5432/iot_platform?sslmode=disable"
+			dsn = "postgres://localhost:5432/cogitor_iot?sslmode=disable"
 		} else {
 			dsn = sqlitePath
 		}
@@ -278,7 +278,7 @@ func Load() Config {
 			Dir: getenv("OTA_DIR", ""),
 		},
 		Platform: PlatformConfig{
-			Name:                   getenv("PLATFORM_NAME", "Cogitor IoT", "SERVER_PLATFORM_NAME"),
+			Name:                   getenv("PLATFORM_NAME", "Cogitor-IoT", "SERVER_PLATFORM_NAME"),
 			PublicBaseURL:          strings.TrimRight(getenv("PUBLIC_BASE_URL", "http://localhost:8080", "SERVER_PUBLIC_BASE_URL", "PLATFORM_PUBLIC_BASE_URL"), "/"),
 			BrokerHostPublic:       NormalizeHost(firstNonEmpty(os.Getenv("PLATFORM_BROKER_HOST_PUBLIC"), os.Getenv("BROKER_HOST_PUBLIC"), os.Getenv("MQTT_BROKER_HOST_PUBLIC"), os.Getenv("MQTT_HOST_PUBLIC"), "localhost")),
 			TelemetryRetentionDays: getenvInt("TELEMETRY_RETENTION_DAYS", 30, "PLATFORM_TELEMETRY_RETENTION_DAYS"),

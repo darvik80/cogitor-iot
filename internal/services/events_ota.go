@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/protocol"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/protocol"
 )
 
 func (p *Platform) StoreEvent(d *models.Device, payload []byte) error {

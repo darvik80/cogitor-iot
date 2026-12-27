@@ -8,7 +8,7 @@
 
 ## Архитектура платформы
 
-Высокоуровневая архитектура Cogitor IoT Platform со всеми встроенными компонентами и внешними клиентами.
+Высокоуровневая архитектура Cogitor-IoT со всеми встроенными компонентами и внешними клиентами.
 
 ```mermaid
 graph TB
@@ -18,7 +18,7 @@ graph TB
         ESP3["Камера / Другое"]
     end
 
-    subgraph Platform["Cogitor IoT Platform (один Go бинарник)"]
+    subgraph Platform["Cogitor-IoT (один Go бинарник)"]
         subgraph Transport["MQTT Транспорт"]
             Broker["MQTT Broker<br/>(mochi-mqtt, встроенный)<br/>TCP :1883 · WS :8083 · TLS :8883"]
             ACL["Auth hook + ACL<br/>(product.device / extplg_account_id)"]
@@ -95,7 +95,7 @@ graph TB
 
 ```mermaid
 graph TB
-    subgraph Platform["IoT Platform (Go)"]
+    subgraph Platform["Cogitor-IoT"]
         subgraph Ingest[" "]
             Bus["Шина устройств<br/>(MQTT ingest)"]
             Hub["PluginHub<br/>(ticker, dispatch)"]
@@ -338,7 +338,7 @@ graph TB
         P2["External Plugin<br/>beta/zapier"]
     end
 
-    subgraph Platform["Cogitor IoT Platform (single binary)"]
+    subgraph Platform["Cogitor-IoT (single binary)"]
         subgraph Auth["Auth и Tenancy"]
             JWT["JWT<br/>(active_account_id)"]
             IAM["AccountMembership<br/>Middleware"]

@@ -1,4 +1,4 @@
-# Cogitor IoT Platform — Product Requirements Document
+# Cogitor-IoT — Product Requirements Document
 
 > **Version**: 1.0  
 > **Status**: Active  
@@ -12,7 +12,7 @@ Related docs: [API](02-api.md), [Auth](03-auth.md), [MQTT](04-mqtt.md), [Automat
 
 ## 1. Vision
 
-Cogitor IoT Platform is a **self-hosted, single-binary IoT backend and operations dashboard** for managing any device that connects over MQTT and follows the platform's topic convention (native, Alink, or ThingsBoard). It provides everything a small-to-medium deployment needs — device provisioning, telemetry ingestion, remote procedure calls, OTA firmware updates, automation, and an LLM integration surface — without depending on cloud services or third-party platforms.
+Cogitor-IoT is a **self-hosted, single-binary IoT backend and operations dashboard** for managing any device that connects over MQTT and follows the platform's topic convention (native, Alink, or ThingsBoard). It provides everything a small-to-medium deployment needs — device provisioning, telemetry ingestion, remote procedure calls, OTA firmware updates, automation, and an LLM integration surface — without depending on cloud services or third-party platforms.
 
 The guiding principle: **one process, one binary, zero external SaaS**.
 
@@ -194,7 +194,7 @@ The guiding principle: **one process, one binary, zero external SaaS**.
 | NF-07 | **Performance** | SQLite WAL mode for concurrent reads during ingest (PostgreSQL for larger deployments) |
 | NF-08 | **Performance** | WebSocket fan-out for real-time dashboard updates (no polling) |
 | NF-09 | **Reliability** | MQTT session state; LWT for disconnect detection; pending OTA jobs delivered on reconnect |
-| NF-10 | **Configuration** | Priority cascade: OS env → `./config.yml` → `/opt/iot-platform/etc/config.yml` (`.env` is not read by the binary) |
+| NF-10 | **Configuration** | Priority cascade: OS env → `./config.yml` → `/opt/cogitor-iot/etc/config.yml` (`.env` is not read by the binary) |
 | NF-11 | **Maintainability** | Database migrations in `internal/db/migrations/`; auto-applied at startup |
 | NF-12 | **Extensibility** | Plugin catalog with Go `init()` registration; form-driven UI generation |
 
@@ -212,7 +212,7 @@ graph TB
         ESP3["Camera / Other"]
     end
 
-    subgraph Platform["Cogitor IoT Platform (single Go binary)"]
+    subgraph Platform["Cogitor-IoT (single Go binary)"]
         subgraph Transport["MQTT Transport"]
             Broker["MQTT Broker<br/>(mochi-mqtt, embedded)<br/>TCP :1883 · WS :8083 · TLS :8883"]
             ACL["Auth hook + ACL<br/>(product.device / extplg_account_id)"]
@@ -332,8 +332,8 @@ Downlink topics in short style always carry the `v1/me/` prefix; the platform ne
 | `MQTT_ADDR` | `:1883` | Embedded MQTT TCP listen |
 | `MQTT_TLS_ADDR` | `:8883` | MQTT over TLS listen (active only when `MQTT_TLS_CERT` + `MQTT_TLS_KEY` are set) |
 | `DATABASE_DRIVER` | `sqlite` | `sqlite` \| `postgres` |
-| `DATABASE_DSN` | `/opt/iot-platform/lib/platform.db` | SQLite file path or PostgreSQL URL (`postgres://…`) |
-| `SQLITE_PATH` | `/opt/iot-platform/lib/platform.db` | Legacy alias for the SQLite file (used when `DATABASE_DSN` is empty) |
+| `DATABASE_DSN` | `/opt/cogitor-iot/lib/platform.db` | SQLite file path or PostgreSQL URL (`postgres://…`) |
+| `SQLITE_PATH` | `/opt/cogitor-iot/lib/platform.db` | Legacy alias for the SQLite file (used when `DATABASE_DSN` is empty) |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Public URL for OTA downloads, email links, OAuth callbacks |
 | `JWT_SECRET` | (dev default) | JWT signing key — **must change in production** (the setup wizard generates one) |
 | `TIMEZONE` | `UTC` | IANA timezone for schedules and quiet hours |
@@ -347,7 +347,7 @@ There is no default admin login: on first start with an empty database the platf
 
 1. OS environment variables
 2. `./config.yml`
-3. `/opt/iot-platform/etc/config.yml`
+3. `/opt/cogitor-iot/etc/config.yml`
 
 The binary does not read `.env` files; `.env` is only useful if Docker Compose or a systemd `EnvironmentFile=` injects it into the process environment.
 
@@ -360,19 +360,19 @@ The binary does not read `.env` files; `.env` is only useful if Docker Compose o
 The platform image is built from the root `Dockerfile` and run with `docker run` or the root `docker-compose.yml` (see [13-deploy-docker.md](13-deploy-docker.md)):
 
 ```bash
-docker build -t iot-platform-go .
-docker run -d --name iot-platform-go \
+docker build -t cogitor-iot .
+docker run -d --name cogitor-iot \
   -p 8080:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v /srv/iot-platform/data:/opt/iot-platform/lib \
-  -v /srv/iot-platform/etc:/opt/iot-platform/etc \
-  iot-platform-go
+  -v /srv/cogitor-iot/data:/opt/cogitor-iot/lib \
+  -v /srv/cogitor-iot/etc:/opt/cogitor-iot/etc \
+  cogitor-iot
 ```
 
 `docker-compose.yml` runs the `platform` service (Docker Hub image or local build, host ports / folders from `.env`) and the optional Node-RED service (`--profile nodered`, port 1880).
 
 ### Debian package
 
-`make deb` builds `dist/iot-platform_<version>_amd64.deb` (systemd unit, everything under `/opt/iot-platform/{bin,etc,lib}`). See [12-deploy-vds.md](12-deploy-vds.md).
+`make deb` builds `dist/cogitor-iot_<version>_amd64.deb` (systemd unit, everything under `/opt/cogitor-iot/{bin,etc,lib}`). See [12-deploy-vds.md](12-deploy-vds.md).
 
 ### Bare Metal (development)
 
@@ -384,9 +384,9 @@ make build        # builds web UI + Go binary → bin/platform.exe
 ### Synology NAS
 
 - Gitea CI builds image on push to `master`
-- Mounts `/volume1/docker/iot-platform-go/data` → `/opt/iot-platform/lib` for SQLite persistence
-- Mounts `/volume1/docker/iot-platform-go/etc` → `/opt/iot-platform/etc` (holds `config.yml` written by the setup wizard; `.env` there is not read)
-- Host ports and folders are Gitea repository variables (`IOT_HTTP_PORT`, `IOT_HOST_DIR`, …)
+- Mounts `/volume1/docker/cogitor-iot/data` → `/opt/cogitor-iot/lib` for SQLite persistence
+- Mounts `/volume1/docker/cogitor-iot/etc` → `/opt/cogitor-iot/etc` (holds `config.yml` written by the setup wizard; `.env` there is not read)
+- Host ports and folders are Gitea repository variables (`COGITOR_HTTP_PORT`, `COGITOR_HOST_DIR`, …)
 
 ---
 

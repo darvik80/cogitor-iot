@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/models"
 )
 
 var (

@@ -8,8 +8,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"cogitor-iot-platform/internal/db"
-	"cogitor-iot-platform/internal/plugins"
+	"cogitor-iot/internal/db"
+	"cogitor-iot/internal/plugins"
 )
 
 // deviceDashboard returns aggregated panel data for the Metrics+ tab.

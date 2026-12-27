@@ -4,19 +4,19 @@ set -e
 # Fix ownership after package extraction.
 # preinst creates dirs + chowns, but dpkg extract overwrites with root:root
 # (--root-owner-group). Re-chown here so the service user can write.
-chown -R iot-platform:iot-platform /opt/iot-platform
-chown -R iot-platform:iot-platform /var/log/iot-platform
+chown -R cogitor-iot:cogitor-iot /opt/cogitor-iot
+chown -R cogitor-iot:cogitor-iot /var/log/cogitor-iot
 
 # Create config.yml placeholder ONLY on fresh install (not on upgrade).
 # On upgrade the existing config.yml written by the Setup wizard must survive.
-if [ ! -f /opt/iot-platform/etc/config.yml ]; then
-    cat > /opt/iot-platform/etc/config.yml <<'CONF'
-# IoT Platform Go — configuration file
+if [ ! -f /opt/cogitor-iot/etc/config.yml ]; then
+    cat > /opt/cogitor-iot/etc/config.yml <<'CONF'
+# Cogitor-IoT — configuration file
 # Leave empty to run the web setup wizard on first boot.
 # The wizard is available at http://<host>:8080 after the service starts.
 CONF
-    chmod 0644 /opt/iot-platform/etc/config.yml
-    chown iot-platform:iot-platform /opt/iot-platform/etc/config.yml
+    chmod 0644 /opt/cogitor-iot/etc/config.yml
+    chown cogitor-iot:cogitor-iot /opt/cogitor-iot/etc/config.yml
 fi
 
 # Reload systemd units
@@ -27,8 +27,8 @@ fi
 # Enable and start (or restart on upgrade)
 if [ -d /run/systemd/system ]; then
     if [ "$1" = "configure" ] || [ "$1" = "abort-remove" ] || [ "$1" = "abort-deconfigure" ]; then
-        systemctl enable iot-platform.service
-        systemctl restart iot-platform.service
+        systemctl enable cogitor-iot.service
+        systemctl restart cogitor-iot.service
     fi
 fi
 
@@ -39,7 +39,7 @@ HOSTNAME=${HOSTNAME:-localhost}
 cat <<EOF
 
 ==========================================================
-  IoT Platform Go — installed successfully
+  Cogitor-IoT — installed successfully
 ==========================================================
 
   Setup wizard :  http://${HOSTNAME}:8080
@@ -51,13 +51,13 @@ cat <<EOF
   SMTP, MQTT TLS, etc.).
 
   Layout:
-    Application : /opt/iot-platform/{bin,etc,lib,certs}
-    Logs        : /var/log/iot-platform/platform.log
+    Application : /opt/cogitor-iot/{bin,etc,lib,certs}
+    Logs        : /var/log/cogitor-iot/platform.log
 
   Service management:
-    sudo systemctl status  iot-platform
-    sudo systemctl restart iot-platform
-    tail -f /var/log/iot-platform/platform.log
+    sudo systemctl status  cogitor-iot
+    sudo systemctl restart cogitor-iot
+    tail -f /var/log/cogitor-iot/platform.log
 
 ==========================================================
 EOF

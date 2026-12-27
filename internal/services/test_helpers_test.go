@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/db"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/db"
 )
 
 // newTestPlatform creates a Platform with a fresh SQLite database,

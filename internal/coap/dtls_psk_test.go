@@ -5,7 +5,7 @@ import (
 	"encoding/hex"
 	"testing"
 
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/models"
 )
 
 func TestPSKForDevicePrefersSeparateKey(t *testing.T) {

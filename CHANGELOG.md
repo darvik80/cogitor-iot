@@ -1,6 +1,19 @@
 # Changelog
 
-All notable changes to Cogitor IoT Platform are documented in this file.
+All notable changes to Cogitor-IoT are documented in this file.
+
+## [2.0.0] - 2026-12-27
+
+### Changed
+- **Rebrand to Cogitor-IoT.** The product is Cogitor-IoT on every surface: Go module `cogitor-iot` (was `cogitor-iot-platform`), entry point `cmd/cogitor-iot`, default `PLATFORM_NAME=Cogitor-IoT`, mail sender/subject prefix, dashboard wordmark, READMEs, docs (EN/RU) and diagrams. New logo: `docs/images/logo.png`, `docs/images/logo-mark.png`, and a redrawn `web/public/favicon.svg` (chip "C" with a hexagon core) used by the sidebar, login page and browser tab.
+- **Debian package** is `cogitor-iot` and installs under `/opt/cogitor-iot` (`bin`, `etc/certs`, `lib`): service user and group `cogitor-iot`, unit `cogitor-iot.service`, logs `/var/log/cogitor-iot/platform.log`, rotation `/etc/logrotate.d/cogitor-iot`, artifact `cogitor-iot_<version>_amd64.deb`.
+- **Container** is `darvik80/cogitor-iot` with the same `/opt/cogitor-iot/{bin,etc,lib}` layout, runtime user `cogitor-iot` and default container name `cogitor-iot`. The compatibility symlinks the entrypoint used to create for the old `/data` and `/etc/iot-platform` paths are gone.
+- **Compose and environment** substitution variables are `COGITOR_*` (`COGITOR_IMAGE`, `COGITOR_CONTAINER_NAME`, `COGITOR_HTTP_PORT`, `COGITOR_METRICS_PORT`, `COGITOR_MQTT_*_PORT`, `COGITOR_DATA_DIR`, `COGITOR_ETC_DIR`, `COGITOR_VERSION`), with default host folders `./cogitor/{data,etc}`. Platform settings (`HTTP_ADDR`, `PUBLIC_BASE_URL`, `SMTP_*`, …) are unchanged. PostgreSQL examples use the `cogitor_iot` database.
+
+### Upgrade notes
+- Renaming is not an in-place upgrade: the new package does not replace `iot-platform`. Stop and purge the old one, move `/opt/iot-platform/{lib,etc}` to `/opt/cogitor-iot/`, `chown -R cogitor-iot:cogitor-iot /opt/cogitor-iot /var/log/cogitor-iot`, then install the new .deb and enable `cogitor-iot.service`.
+- Docker: recreate the container from the new image with volumes at `/opt/cogitor-iot/lib` and `/opt/cogitor-iot/etc`; the host directories keep their contents. `config.yml` values that still point at `/opt/iot-platform/...` must be edited.
+- CI needs the renamed Gitea secrets and variables before the next `master` push: `IOT_DEPLOY_SSH_KEY`/`_HOST`/`_USER` → `COGITOR_DEPLOY_*`, and `IOT_CONTAINER_NAME`/`IOT_HTTP_PORT`/`IOT_METRICS_PORT`/`IOT_MQTT_*_PORT`/`IOT_HOST_DIR` → `COGITOR_*`. The Docker Hub repository has to be renamed (or `DOCKERHUB_IMAGE` set) for `deploy-docker-hub.yml`.
 
 ## [1.12.2] - 2026-12-24
 

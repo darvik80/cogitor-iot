@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/models"
 )
 
 // Topic shapes of the ThingsBoard MQTT device API (v1 JSON payloads).

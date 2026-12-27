@@ -1,6 +1,6 @@
 # CoAP Protocol (RFC 7252)
 
-Cogitor IoT Platform includes an embedded **CoAP** server alongside MQTT, supporting plain UDP (`:5683`) and DTLS PSK (`:5684`), **JSON** and **CBOR** payloads, **Observe (RFC 7641)** push downlinks, and **polling** for sleepy devices.
+Cogitor-IoT includes an embedded **CoAP** server alongside MQTT, supporting plain UDP (`:5683`) and DTLS PSK (`:5684`), **JSON** and **CBOR** payloads, **Observe (RFC 7641)** push downlinks, and **polling** for sleepy devices.
 
 ---
 

@@ -1,4 +1,4 @@
--- 001_init.sql — complete schema for Cogitor IoT Platform
+-- 001_init.sql — complete schema for Cogitor-IoT
 -- All tables, columns, indexes in a single fresh-install migration.
 
 PRAGMA foreign_keys = ON;

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/services"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )

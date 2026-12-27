@@ -3,8 +3,8 @@ package mcpbridge
 import (
 	"context"
 
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/services"
 )
 
 // audit records MCP writes in the audit log, attributed to the calling user when known.

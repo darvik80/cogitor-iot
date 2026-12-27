@@ -1,4 +1,4 @@
-# Cogitor IoT Platform
+# Cogitor-IoT
 
 **Self-hosted IoT backend and operations dashboard for any device that connects over MQTT and follows the platform convention.**
 
@@ -6,7 +6,9 @@
 
 One Go binary. Embedded MQTT broker. SQLite or PostgreSQL. React dashboard. Multi-account. Zero cloud dependencies.
 
-[Project page](https://cogitor.dev/iot-platform) · [Live demo](https://iot.cogitor.dev)
+[Project page](https://cogitor.dev/cogitor-iot) · [Live demo](https://iot.cogitor.dev)
+
+<img src="docs/images/logo.png" alt="Cogitor-IoT" width="440" />
 
 ![Architecture](docs/images/architecture.svg)
 
@@ -35,7 +37,7 @@ One Go binary. Embedded MQTT broker. SQLite or PostgreSQL. React dashboard. Mult
 
 ## What Is This?
 
-Cogitor IoT Platform is a **single-process IoT backend** that runs on your NAS, Raspberry Pi, or any Linux/Windows machine. It replaces the typical multi-component stack (MQTT broker + backend + database + dashboard) with one binary you can build and run in minutes.
+Cogitor-IoT is a **single-process IoT backend** that runs on your NAS, Raspberry Pi, or any Linux/Windows machine. It replaces the typical multi-component stack (MQTT broker + backend + database + dashboard) with one binary you can build and run in minutes.
 
 | Layer | Stack |
 |-------|--------|
@@ -79,8 +81,8 @@ Cogitor IoT Platform is a **single-process IoT backend** that runs on your NAS, 
 
 ```bash
 # Clone the repository
-git clone git@gitea.darvik.synology.me:darvik/iot-platform-go.git
-cd iot-platform-go
+git clone git@gitea.darvik.synology.me:darvik/cogitor-iot.git
+cd cogitor-iot
 
 # Build dashboard + API in one step
 make build
@@ -96,7 +98,7 @@ Or step by step:
 make web
 
 # Build Go binary
-go build -o bin/platform.exe ./cmd/platform
+go build -o bin/platform.exe ./cmd/cogitor-iot
 
 # Run
 ./bin/platform.exe
@@ -106,19 +108,19 @@ go build -o bin/platform.exe ./cmd/platform
 
 ```bash
 # Docker Hub (no checkout needed), then open http://<host>:8080/setup
-docker run -d --name iot-platform-go --restart unless-stopped \
+docker run -d --name cogitor-iot --restart unless-stopped \
   -p 8080:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v /srv/iot-platform/data:/opt/iot-platform/lib -v /srv/iot-platform/etc:/opt/iot-platform/etc \
-  darvik80/iot-platform:latest
+  -v /srv/cogitor-iot/data:/opt/cogitor-iot/lib -v /srv/cogitor-iot/etc:/opt/cogitor-iot/etc \
+  darvik80/cogitor-iot:latest
 
 # Compose: Docker Hub image; ports and host folders come from .env (see docs/en/13-deploy-docker.md)
 cp .env.example .env && docker compose up -d     # add --build to build this checkout
 # + Node-RED: docker compose --profile nodered up -d
 
-# Or plain docker run: -p HOST:CONTAINER, data → /opt/iot-platform/lib, config → /opt/iot-platform/etc
+# Or plain docker run: -p HOST:CONTAINER, data → /opt/cogitor-iot/lib, config → /opt/cogitor-iot/etc
 docker build -t cogitor-iot .
 docker run -d --name cogitor-iot -p 8080:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v "$PWD/iot/data:/opt/iot-platform/lib" -v "$PWD/iot/etc:/opt/iot-platform/etc" cogitor-iot
+  -v "$PWD/iot/data:/opt/cogitor-iot/lib" -v "$PWD/iot/etc:/opt/cogitor-iot/etc" cogitor-iot
 ```
 
 ### 3. First Start — Setup Wizard
@@ -511,7 +513,7 @@ PUBLIC_BASE_URL=http://192.168.1.22:8080
 
 ## Configuration Reference
 
-Configuration priority (first non-empty wins): **OS env → `./config.yml` → `/opt/iot-platform/etc/config.yml`**. The setup wizard writes `config.yml` (secrets included — keep it `chmod 600`). The binary does **not** read `.env` files; `.env` is only used by Docker Compose / systemd `EnvironmentFile`.
+Configuration priority (first non-empty wins): **OS env → `./config.yml` → `/opt/cogitor-iot/etc/config.yml`**. The setup wizard writes `config.yml` (secrets included — keep it `chmod 600`). The binary does **not** read `.env` files; `.env` is only used by Docker Compose / systemd `EnvironmentFile`.
 
 ### Key Variables
 
@@ -526,13 +528,13 @@ Configuration priority (first non-empty wins): **OS env → `./config.yml` → `
 | `MQTT_TLS_CA` | | Path to the CA cert devices trust (served at `/api/v1/mqtt/ca.pem`); does not enable mTLS |
 | `MQTT_TLS_CLIENT_AUTH` | `none` | `none` (token only), `request` (verify a client cert if presented) or `require` (mutual TLS, needs `MQTT_TLS_CA`) |
 | `MQTT_PUBLIC_PORT` / `MQTT_WS_PUBLIC_PORT` / `MQTT_TLS_PUBLIC_PORT` | listen port | Port announced to devices when the host maps a different one (Docker `-p 11883:1883`) |
-| `SQLITE_PATH` | `/opt/iot-platform/lib/platform.db` | SQLite database file (legacy, use DATABASE_DSN) |
+| `SQLITE_PATH` | `/opt/cogitor-iot/lib/platform.db` | SQLite database file (legacy, use DATABASE_DSN) |
 | `DATABASE_DRIVER` | `sqlite` | Database driver: `sqlite` or `postgres` |
 | `DATABASE_DSN` | (auto) | Database DSN (e.g. `postgres://user:pass@host/db?sslmode=disable`) |
 | `DB_MAX_OPEN_CONNS` | (auto) | Open database connections. Defaults: SQLite 4, PostgreSQL 8. SQLite keeps one writer — writes are serialized, reads run in parallel |
 | `DATA_DIR` | (auto) | Data directory (defaults to DB file dir for SQLite, `./data` for Postgres) |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Public URL for OTA downloads, email links, OAuth. **Must be device-reachable** |
-| `PLATFORM_NAME` | `Cogitor IoT` | Platform display name |
+| `PLATFORM_NAME` | `Cogitor-IoT` | Platform display name |
 | `TIMEZONE` | `UTC` | IANA timezone for schedules and quiet hours |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 | `LOG_DIR` | _(empty)_ | Directory for per-component log files `web.log`, `mqtt.log`, `platform.log`. Each rotates at 50 MiB and keeps 5 backups (`web.log.1` …). Empty = stdout only. Stdout still receives every line |
@@ -564,7 +566,7 @@ Configuration priority (first non-empty wins): **OS env → `./config.yml` → `
 | `SMTP_PASS` | | SMTP authentication password |
 | `SMTP_FROM` | `noreply@cogitor.local` | Sender address |
 | `RESEND_API_KEY` | | Resend API key — required for `EMAIL_MODE=resend` |
-| `RESEND_FROM` | | Verified from-address, e.g. `Cogitor IoT <alerts@example.com>` |
+| `RESEND_FROM` | | Verified from-address, e.g. `Cogitor-IoT <alerts@example.com>` |
 
 `EMAIL_MODE` chooses the transport for both account mail and monitoring alert email: `smtp` sends through your relay with `SMTP_FROM` as the sender, `resend` posts through the Resend API with `RESEND_FROM` as the sender, and `log` never delivers alerts. An email channel names only a recipient; Telegram channels keep their own bot token. See [Operations](docs/en/11-operations.md#account-mail-verification-and-invitations).
 
@@ -578,7 +580,7 @@ MQTT_WS_ADDR=:8083
 BROKER_HOST_PUBLIC=192.168.1.22
 TIMEZONE=Asia/Bangkok
 DATABASE_DRIVER=sqlite
-DATABASE_DSN=/opt/iot-platform/lib/platform.db
+DATABASE_DSN=/opt/cogitor-iot/lib/platform.db
 JWT_SECRET=<openssl rand -hex 32>
 REGISTER_ENABLED=false
 ```
@@ -591,9 +593,9 @@ If `DATABASE_DSN` is empty and no `config.yml` exists, the platform starts the s
 
 ### Docker
 
-The platform image is built from the root `Dockerfile` (see [Run with Docker](#2-run-with-docker)). Image volumes: `/opt/iot-platform/lib` (SQLite `platform.db` + firmware) and `/opt/iot-platform/etc` (`config.yml` from the setup wizard + certs); container ports `8080 1883 8083 8883`.
+The platform image is built from the root `Dockerfile` (see [Run with Docker](#2-run-with-docker)). Image volumes: `/opt/cogitor-iot/lib` (SQLite `platform.db` + firmware) and `/opt/cogitor-iot/etc` (`config.yml` from the setup wizard + certs); container ports `8080 1883 8083 8883`.
 
-`docker-compose.yml` in the repository root runs the platform (image `darvik80/iot-platform:latest` or a local build, host ports and folders from `.env`, optional settings from `platform.env`) and, with `--profile nodered`, Node-RED on `:1880`:
+`docker-compose.yml` in the repository root runs the platform (image `darvik80/cogitor-iot:latest` or a local build, host ports and folders from `.env`, optional settings from `platform.env`) and, with `--profile nodered`, Node-RED on `:1880`:
 
 ```bash
 cp .env.example .env
@@ -619,7 +621,7 @@ ansible-playbook -i inventory/hosts.yml iot.yml
 
 # from this repo (or Gitea on push)
 make build-linux
-# scp + systemctl restart iot-platform
+# scp + systemctl restart cogitor-iot
 ```
 
 Dashboard: `https://iot.cogitor.dev` · MQTT: `iot.cogitor.dev:1883` · MQTT WS: `wss://iot.cogitor.dev/mqtt`

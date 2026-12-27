@@ -4,8 +4,8 @@ import (
 	"encoding/hex"
 	"testing"
 
-	"cogitor-iot-platform/internal/auth"
-	"cogitor-iot-platform/internal/config"
+	"cogitor-iot/internal/auth"
+	"cogitor-iot/internal/config"
 )
 
 func dtlsTestPlatform(t *testing.T) *Platform {

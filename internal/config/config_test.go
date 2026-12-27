@@ -34,7 +34,7 @@ func TestEmailEffectiveMode(t *testing.T) {
 func TestEmailResendEnvKeys(t *testing.T) {
 	t.Setenv("EMAIL_MODE", "resend")
 	t.Setenv("RESEND_API_KEY", "re_nested_0123456789abcdef")
-	t.Setenv("RESEND_FROM", "Cogitor IoT <alerts@example.com>")
+	t.Setenv("RESEND_FROM", "Cogitor-IoT <alerts@example.com>")
 	c := Load()
 	if c.Email.EffectiveMode() != "resend" {
 		t.Fatalf("effective=%q mode=%q", c.Email.EffectiveMode(), c.Email.Mode)

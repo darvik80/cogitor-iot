@@ -98,7 +98,7 @@ export function LoginPage() {
       <div className="login-box">
         <h1 className="h3 brand">
           <img className="brand-mark" src="/favicon.svg" alt="" />
-          Cogitor <span>IoT</span>
+          Cogitor<span>-IoT</span>
         </h1>
         <p className="muted">{mode === 'register' ? t('auth.createAccount') : t('auth.opsConsole')}</p>
 

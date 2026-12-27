@@ -2,29 +2,29 @@
 set -e
 
 # Create dedicated system user/group (idempotent)
-if ! getent group iot-platform >/dev/null 2>&1; then
-    addgroup --system iot-platform
+if ! getent group cogitor-iot >/dev/null 2>&1; then
+    addgroup --system cogitor-iot
 fi
 
-if ! getent passwd iot-platform >/dev/null 2>&1; then
+if ! getent passwd cogitor-iot >/dev/null 2>&1; then
     adduser --system \
             --group \
-            --home /opt/iot-platform \
+            --home /opt/cogitor-iot \
             --no-create-home \
             --shell /usr/sbin/nologin \
-            iot-platform
+            cogitor-iot
 fi
 
 # Directory layout:
-#   /opt/iot-platform/{bin,etc,lib} — application (certs under etc/)
-#   /var/log/iot-platform           — logs
-mkdir -p /opt/iot-platform/etc/certs
-mkdir -p /opt/iot-platform/lib
-mkdir -p /var/log/iot-platform
-chown -R iot-platform:iot-platform /opt/iot-platform
-chown -R iot-platform:iot-platform /var/log/iot-platform
+#   /opt/cogitor-iot/{bin,etc,lib} — application (certs under etc/)
+#   /var/log/cogitor-iot           — logs
+mkdir -p /opt/cogitor-iot/etc/certs
+mkdir -p /opt/cogitor-iot/lib
+mkdir -p /var/log/cogitor-iot
+chown -R cogitor-iot:cogitor-iot /opt/cogitor-iot
+chown -R cogitor-iot:cogitor-iot /var/log/cogitor-iot
 
 # On upgrade stop the old service before files are replaced
 if [ "$1" = "upgrade" ] && [ -d /run/systemd/system ]; then
-    deb-systemd-invoke stop iot-platform.service >/dev/null 2>&1 || true
+    deb-systemd-invoke stop cogitor-iot.service >/dev/null 2>&1 || true
 fi

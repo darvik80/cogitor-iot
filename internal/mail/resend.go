@@ -16,7 +16,7 @@ import (
 // cannot end up in a URL, an access log or a stored delivery error.
 const resendEndpoint = "https://api.resend.com/emails"
 
-const resendUserAgent = "cogitor-iot-platform"
+const resendUserAgent = "cogitor-iot"
 
 // Resend keys are printed as "re_" plus 32 token characters. The prefix is not
 // required: a format change must not lock an operator out of their channel, while

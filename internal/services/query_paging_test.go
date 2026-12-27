@@ -3,8 +3,8 @@ package services
 import (
 	"testing"
 
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/models"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/models"
 )
 
 func TestQueryDevicesPagesAndFilters(t *testing.T) {

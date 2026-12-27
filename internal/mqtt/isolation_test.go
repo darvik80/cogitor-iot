@@ -3,7 +3,7 @@ package mqtt
 import (
 	"testing"
 
-	"cogitor-iot-platform/internal/config"
+	"cogitor-iot/internal/config"
 )
 
 func TestFilterMatches(t *testing.T) {

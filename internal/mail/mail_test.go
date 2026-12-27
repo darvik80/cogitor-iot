@@ -75,7 +75,7 @@ func TestBuildMessageHasBrandedHTMLAndPlainURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	msg, err := buildMessage(`"Cogitor IoT" <noreply@example.com>`, "u@example.com", "Invitation to join Main", text, html)
+	msg, err := buildMessage(`"Cogitor-IoT" <noreply@example.com>`, "u@example.com", "Invitation to join Main", text, html)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestBuildMessageHasBrandedHTMLAndPlainURL(t *testing.T) {
 		"multipart/alternative",
 		"text/html; charset=UTF-8",
 		"text/plain; charset=UTF-8",
-		`From: "Cogitor IoT" <noreply@example.com>`,
+		`From: "Cogitor-IoT" <noreply@example.com>`,
 		"Accept invitation",
 	} {
 		if !strings.Contains(raw, want) {
@@ -105,7 +105,7 @@ func TestEncodeHeaderUTF8(t *testing.T) {
 }
 
 func TestFormatFrom(t *testing.T) {
-	if got := formatFrom("noreply@cogitor.local"); got != `"Cogitor IoT" <noreply@cogitor.local>` {
+	if got := formatFrom("noreply@cogitor.local"); got != `"Cogitor-IoT" <noreply@cogitor.local>` {
 		t.Fatalf("got %q", got)
 	}
 	if got := formatFrom(`Ops <ops@acme.test>`); got != `Ops <ops@acme.test>` {

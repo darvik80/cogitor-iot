@@ -16,7 +16,7 @@ import (
 	"time"
 	"unicode"
 
-	"cogitor-iot-platform/internal/config"
+	"cogitor-iot/internal/config"
 )
 
 type Sender struct {
@@ -35,13 +35,13 @@ func (s *Sender) SendVerification(to, login, verifyURL string) error {
 	if err != nil {
 		return err
 	}
-	return s.sendMIME(to, "Confirm your Cogitor IoT account", text, html)
+	return s.sendMIME(to, "Confirm your Cogitor-IoT account", text, html)
 }
 
 func (s *Sender) SendInvitation(to, accountName, role, inviteURL string) error {
 	accountName = strings.TrimSpace(accountName)
 	if accountName == "" {
-		accountName = "a Cogitor IoT account"
+		accountName = "a Cogitor-IoT account"
 	}
 	text, html, err := invitationContent(accountName, role, inviteURL, s.Cfg.Platform.PublicBaseURL)
 	if err != nil {
@@ -123,14 +123,14 @@ func verificationBody(login, verifyURL string) string {
 	if login != "" {
 		hello = "Hello " + login + ","
 	}
-	return hello + "\n\nConfirm your Cogitor IoT account by opening this link:\n" + strings.TrimSpace(verifyURL) + "\n\nIf you did not register, ignore this email.\n"
+	return hello + "\n\nConfirm your Cogitor-IoT account by opening this link:\n" + strings.TrimSpace(verifyURL) + "\n\nIf you did not register, ignore this email.\n"
 }
 
 func invitationBody(accountName, role, inviteURL string) string {
 	accountName = strings.TrimSpace(accountName)
 	role = strings.TrimSpace(role)
 	if accountName == "" {
-		accountName = "a Cogitor IoT account"
+		accountName = "a Cogitor-IoT account"
 	}
 	body := "You have been invited to join " + accountName
 	if role != "" {
@@ -155,7 +155,7 @@ func formatFrom(addr string) string {
 	if strings.Contains(addr, "<") {
 		return addr
 	}
-	return `"Cogitor IoT" <` + addr + `>`
+	return `"Cogitor-IoT" <` + addr + `>`
 }
 
 func encodeHeader(s string) string {

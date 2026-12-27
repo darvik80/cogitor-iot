@@ -1,4 +1,4 @@
-# TODO — Cogitor IoT Platform
+# TODO — Cogitor-IoT
 
 ## Security
 
@@ -12,7 +12,7 @@
 - Add a chi middleware that sets these on every response
 
 ### [P0] HTTP server timeouts
-- `cmd/platform/main.go:236` — `http.Server` has no `ReadTimeout`, `WriteTimeout`, `IdleTimeout`
+- `cmd/cogitor-iot/main.go:236` — `http.Server` has no `ReadTimeout`, `WriteTimeout`, `IdleTimeout`
 - Slowloris-style attacks can hold connections open indefinitely
 - Set reasonable defaults: read 30s, write 30s, idle 120s
 

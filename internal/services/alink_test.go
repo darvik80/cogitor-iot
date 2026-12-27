@@ -3,8 +3,8 @@ package services
 import (
 	"testing"
 
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/protocol"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/protocol"
 )
 
 func TestCreateDeviceAlinkStyle(t *testing.T) {

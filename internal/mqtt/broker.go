@@ -1,7 +1,7 @@
 package mqtt
 
 import (
-	"cogitor-iot-platform/internal/protocol"
+	"cogitor-iot/internal/protocol"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
@@ -18,9 +18,9 @@ import (
 	"github.com/mochi-mqtt/server/v2/listeners"
 	"github.com/mochi-mqtt/server/v2/packets"
 
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/services"
 )
 
 // sourceRoot is the project root detected at init time via runtime.Caller.

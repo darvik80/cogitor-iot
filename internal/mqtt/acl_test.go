@@ -3,7 +3,7 @@ package mqtt
 import (
 	"testing"
 
-	"cogitor-iot-platform/internal/protocol"
+	"cogitor-iot/internal/protocol"
 )
 
 func TestTopicUnder(t *testing.T) {

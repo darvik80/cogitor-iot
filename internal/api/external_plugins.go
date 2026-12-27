@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/services"
 )
 
 // ─── Management endpoints (admin JWT auth) ───────────────────────────────────

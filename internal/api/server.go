@@ -18,12 +18,12 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 
-	"cogitor-iot-platform/internal/auth"
-	"cogitor-iot-platform/internal/mcpbridge"
-	"cogitor-iot-platform/internal/metrics"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/services"
-	"cogitor-iot-platform/internal/ws"
+	"cogitor-iot/internal/auth"
+	"cogitor-iot/internal/mcpbridge"
+	"cogitor-iot/internal/metrics"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/services"
+	"cogitor-iot/internal/ws"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )

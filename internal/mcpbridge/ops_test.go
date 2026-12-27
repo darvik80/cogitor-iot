@@ -13,10 +13,10 @@ import (
 	"strings"
 	"testing"
 
-	"cogitor-iot-platform/internal/auth"
-	"cogitor-iot-platform/internal/config"
-	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/services"
+	"cogitor-iot/internal/auth"
+	"cogitor-iot/internal/config"
+	"cogitor-iot/internal/models"
+	"cogitor-iot/internal/services"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
