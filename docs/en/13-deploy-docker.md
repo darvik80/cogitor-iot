@@ -266,7 +266,7 @@ Dashboard: `http://<nas-ip>:9083` · MQTT: `<nas-ip>:1883`.
 
 Deploying the published image: [From Docker Hub](#from-docker-hub).
 
-`release.yml` builds the same `Dockerfile` with buildx + QEMU on the `devops.local` runner. The version comes from the tag, and `version.txt` has to equal it — otherwise the run stops before building, so an image and a `.deb` can never disagree.
+`release.yml` builds the same `Dockerfile` with buildx + QEMU on the `devops.local` runner. The Node and Go stages are pinned to `--platform=$BUILDPLATFORM`, so the bundle and the binary are produced once on the builder's own architecture and QEMU only assembles the final Alpine layer per target. The version comes from the tag, and `version.txt` has to equal it — otherwise the run stops before building, so an image and a `.deb` can never disagree.
 
 | Trigger | Tags pushed |
 |---|---|

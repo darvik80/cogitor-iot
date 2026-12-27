@@ -1,21 +1,36 @@
 # syntax=docker/dockerfile:1
-FROM node:26-bookworm AS web
+# The toolchain stages run on the build host's own architecture. Their work is
+# architecture-independent — an npm bundle is the same bytes either way, and Go
+# cross-compiles with GOARCH — so without these pins buildx emulated node, vite
+# and a full Go build for every target platform (16 min of emulated vite and a
+# Go compile that ran over half an hour, versus 3.5 min native).
+#
+# The ARG default is what makes the file buildable with the legacy builder
+# (DOCKER_BUILDKIT=0), which does not define BUILDPLATFORM and would otherwise
+# fail on "FROM --platform=". BuildKit overrides it, so multi-arch builds still
+# pick the real host platform.
+ARG BUILDPLATFORM=linux/amd64
+FROM --platform=$BUILDPLATFORM node:26-bookworm AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM golang:1.27-bookworm AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS build
 ARG VERSION=dev
 ARG COMMIT=unknown
+ARG TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/internal/webui/dist ./internal/webui/dist
+# Same fallback story as BUILDPLATFORM: under the legacy builder TARGETARCH is
+# undefined, and guessing amd64 there would drop an amd64 binary into an arm64
+# image. The host's own architecture is the only safe answer when it is missing.
 RUN test -f internal/webui/dist/index.html \
- && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w -X main.Version=${VERSION} -X main.Commit=${COMMIT}" -o /out/platform ./cmd/cogitor-iot
+ && CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH:-$(dpkg --print-architecture)} go build -ldflags="-s -w -X main.Version=${VERSION} -X main.Commit=${COMMIT}" -o /out/platform ./cmd/cogitor-iot
 
 FROM alpine:3.24
 # /bin/sh is busybox ash: no brace expansion, list directories explicitly.
