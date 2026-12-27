@@ -40,5 +40,7 @@ vet:
 web-check:
 	cd web && npm ci && npm run lint && npm test && npm run build
 
-# Whole-repo check: what a push or a merge request has to pass.
-check: vet test web-check
+# Whole-repo check: what a push or a merge request has to pass. Dashboard first,
+# because internal/webui embeds its output and the Go targets cannot compile
+# against a clean tree without it.
+check: web-check vet test

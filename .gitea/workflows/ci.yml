@@ -35,6 +35,13 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # internal/webui embeds all:dist and that directory is gitignored — it is
+      # the dashboard build output. vet and test compile the package and never
+      # read it, so an empty index.html is enough here; the real bundle is
+      # produced by the web job and by the .deb build below.
+      - name: Stage the embedded dashboard directory
+        run: mkdir -p internal/webui/dist && : > internal/webui/dist/index.html
+
       - name: Vet
         run: make vet
 
