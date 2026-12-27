@@ -1,18 +1,23 @@
 # Local state and secrets must never reach the build context.
+#
+# Patterns here are relative to the context root, so "*.db" alone would not
+# match .local/demo-stand/data/platform.db — the nested form is the one that
+# actually protects a developer's runtime directory.
 .git
 .env
 **/.env
 platform.env
-config.yml
-iot/
-data/
-run/
-certs/
+**/config.yml
+.local/
+**/iot/
+**/data/
+**/run/
+**/certs/
 .deploy_keys/
-*.db
-*.db-journal
-*.db-wal
-*.db-shm
+**/*.db
+**/*.db-journal
+**/*.db-wal
+**/*.db-shm
 
 # Rebuilt inside the image.
 web/node_modules/
@@ -20,11 +25,10 @@ web/dist/
 internal/webui/dist/
 bin/
 dist/
-*.exe
+**/*.exe
 
 # Not needed for the build.
 deb/
-deploy/nodered/data/
 .idea/
 .vscode/
 .cursor/
