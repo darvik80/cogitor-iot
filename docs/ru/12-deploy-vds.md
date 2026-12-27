@@ -267,7 +267,7 @@ MQTT_WS_PUBLIC_URL=wss://iot.cogitor.dev/mqtt
 Ничего не ставится на этот хост само: **`.gitea/workflows/deploy.yml`** запускается только вручную, с `target=vds` и полем `confirm`, в котором нужно повторить деплой-хост. Пакет он не собирает — скачивает `.deb`, который опубликовал `release.yml` для этой версии, и ставит его:
 
 1. Находит `cogitor-iot_<version>_amd64.deb` в слоте реестра `cogitor-products`
-2. Проверяет архив (`dpkg-deb --info`) до того, как трогать хост
+2. Читает поля пакета (`dpkg-deb -f`: Package, Version, Architecture) до того, как трогать хост
 3. `scp` на сервер, `sudo dpkg -i`, `apt-get install -f`
 4. Ждёт, пока `systemctl is-active cogitor-iot` и `http://127.0.0.1:8080/healthz` не пройдут вместе
 
@@ -277,7 +277,7 @@ MQTT_WS_PUBLIC_URL=wss://iot.cogitor.dev/mqtt
 
 | Секрет | Значение |
 |--------|---------|
-| `COGITOR_DEPLOY_HOST` | IP или домен сервера (`iot.cogitor.dev`) — он же строка, которую должен повторять `confirm` |
+| `COGITOR_DEPLOY_HOST` | SSH-хост, на который ставится `.deb`, — он же строка, которую должен повторять `confirm`. Если перед дашбордом стоит CDN, это имя источника, а не проксируемый домен: `iot.cogitor.dev` отвечает с Cloudflare, где SSH нет |
 | `COGITOR_DEPLOY_USER` | SSH-пользователь с sudo NOPASSWD |
 | `COGITOR_DEPLOY_SSH_KEY` | Приватный ключ ed25519 (публичный в `authorized_keys`) |
 | `DEB_GITEA_TOKEN` | Доступ к пакету в реестре `cogitor-products` |

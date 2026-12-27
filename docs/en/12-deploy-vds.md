@@ -266,7 +266,7 @@ the deploy host. It does not build — it downloads the `.deb` that
 `release.yml` published for that version and installs it:
 
 1. Resolve `cogitor-iot_<version>_amd64.deb` from the `cogitor-products` registry slot
-2. Check the archive (`dpkg-deb --info`) before touching the host
+2. Read the package fields (`dpkg-deb -f` — Package, Version, Architecture) before touching the host
 3. `scp` to the server, `sudo dpkg -i`, `apt-get install -f`
 4. Wait until `systemctl is-active cogitor-iot` and `http://127.0.0.1:8080/healthz` both pass
 
@@ -278,7 +278,7 @@ layout but without dpkg bookkeeping; pick one per host.
 
 | Secret | Value |
 |--------|-------|
-| `COGITOR_DEPLOY_HOST` | Server IP or domain (`iot.cogitor.dev`) — also the string `confirm` must match |
+| `COGITOR_DEPLOY_HOST` | The SSH host the `.deb` is installed on — also the string `confirm` must repeat. With a CDN in front of the dashboard this is the origin name, not the proxied one: `iot.cogitor.dev` answers at Cloudflare, which has no SSH |
 | `COGITOR_DEPLOY_USER` | SSH user with sudo NOPASSWD |
 | `COGITOR_DEPLOY_SSH_KEY` | ed25519 private key (pubkey in `authorized_keys`) |
 | `DEB_GITEA_TOKEN` | Reads the package from the `cogitor-products` registry |
