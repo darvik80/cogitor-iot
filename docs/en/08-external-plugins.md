@@ -6,19 +6,23 @@
 > (`POST /api/v1/plugins/external` or Settings → External Plugins) and gets MQTT credentials
 > (`mqtt_user` = `extplg_{account_slug}_{plugin_id}`, one-time `mqtt_pass`; no API token).
 > The plugin subscribes to `{rules_bus}/events/{account_slug}/#` and publishes to
-> `{rules_bus}/commands/…`. Also implemented: list / delete / `regenerate-mqtt`, and
-> `online` / `offline` status driven by the MQTT connection.
+> `{rules_bus}/commands/…`. Also implemented: list / delete / `regenerate-mqtt`,
+> `online` / `offline` status driven by the MQTT connection, and the `platform.*` discovery
+> contract over the same rules bus (`platform.hello`, `list_devices`, `get_device`,
+> `list_products`, `list_methods`, `invoke_rpc`; see
+> [20-external-plugin-discovery.md](20-external-plugin-discovery.md)).
 >
 > **Planned, not implemented:** webhook, polling and gRPC transports; heartbeat; the JSON-RPC
-> endpoint `/api/plugins/external/rpc`; `plugin.*` notifications and `platform.*` methods;
-> the `endpoint` registration field; plugin API tokens (hashing, rate limit); the
-> `endpoint` / `auth_token_hash` / `mode` / `last_heartbeat_at` DB columns; binding external
-> plugins to devices and delivering `tick` / `apply` to them. Sections describing these are
-> kept as the roadmap and marked **(planned)**.
+> endpoint `/api/plugins/external/rpc`; `plugin.*` notifications; the `endpoint` registration
+> field; plugin API tokens (hashing, rate limit); the `endpoint` / `auth_token_hash` / `mode` /
+> `last_heartbeat_at` DB columns; binding external plugins to devices and delivering
+> `tick` / `apply` to them. Sections describing these are kept as the roadmap and marked
+> **(planned)**.
 >
 > Commands must use `{rules_bus}/commands/{account_slug}/{product_id}/{device_id}/…` with the plugin's
-> own slug; the device is resolved inside that account. See
-> [06-automation.md → Multi-account topics](06-automation.md#multi-account-topics).
+> own slug; the device is resolved inside that account. The reserved `_platform` product is the one
+> exception: discovery requests go to `{rules_bus}/commands/{account_slug}/_platform/{plugin_id}/discovery`.
+> See [06-automation.md → Multi-account topics](06-automation.md#multi-account-topics).
 
 ## 1. Overview
 
@@ -250,12 +254,27 @@ Response (`201 Created`):
   "mqtt_host": "192.168.1.22",
   "mqtt_port": 1883,
   "mqtt_ws": "ws://192.168.1.22:8083/",
-  "rules_bus": "platform/v1"
+  "rules_bus": "platform/v1",
+  "discovery": {
+    "contract": 1,
+    "command_topic": "platform/v1/commands/acme/_platform/temp-alert/discovery",
+    "reply_topic": "platform/v1/events/acme/_platform/temp-alert/discovery/reply",
+    "methods": [
+      "platform.hello",
+      "platform.list_devices",
+      "platform.get_device",
+      "platform.list_products",
+      "platform.list_methods",
+      "platform.invoke_rpc"
+    ]
+  }
 }
 ```
 
 Response fields: `ok`, `id`, `mqtt_user` (`extplg_{account_slug}_{plugin_id}`), `mqtt_pass`,
-`mqtt_port`, `mqtt_host` (`BROKER_HOST_PUBLIC`), `mqtt_ws`, `rules_bus` (rules bus prefix).
+`mqtt_port`, `mqtt_host` (`BROKER_HOST_PUBLIC`), `mqtt_ws`, `rules_bus` (rules bus prefix),
+`discovery` (contract version, the plugin's discovery command and reply topics, supported
+methods — see [20-external-plugin-discovery.md](20-external-plugin-discovery.md)).
 
 **Save `mqtt_pass` immediately** — it is shown only once (only its SHA-256 hash is stored).
 A new password can be issued with `POST /api/v1/plugins/external/{id}/regenerate-mqtt`
@@ -573,21 +592,39 @@ release resources associated with the binding.
 }
 ```
 
-### 4.4 Calls Plugin → Platform (planned)
+### 4.4 Calls Plugin → Platform
 
-No JSON-RPC endpoint and no plugin token exist in v1.0.x. Today a plugin sends
-commands over MQTT (`{rules_bus}/commands/…`, see Mode 3) or via REST
-`POST /api/v1/devices/{id}/rpc` with a user Bearer token.
+Two paths exist for a plugin to ask the platform something. The implemented one is the
+**discovery contract over the MQTT rules bus**: a plugin publishes a JSON envelope to
+`{rules_bus}/commands/{account_slug}/_platform/{plugin_id}/discovery` and receives one
+reply on `{rules_bus}/events/{account_slug}/_platform/{plugin_id}/discovery/reply`.
+It needs no token — only the plugin's MQTT credentials — and covers `platform.hello`,
+`platform.list_devices`, `platform.get_device` (full reported/desired attributes, declared
+methods, connection info), `platform.list_products`, `platform.list_methods` (declared
+schema or live `rpc-list` from the firmware) and `platform.invoke_rpc` (with `wait`
+control); plus cursor paging, rate limiting and error codes. The full reference is
+[20-external-plugin-discovery.md](20-external-plugin-discovery.md).
 
-Plugin calls platform at `PLATFORM_URL` (env var or from registration response).
-All calls are standard JSON-RPC 2.0 with `id`, expect a response.
+The **HTTP JSON-RPC endpoint** described below is still planned: no `/api/plugins/external/rpc`
+and no plugin API token exist in v1.0.x. A plugin can also send commands over MQTT
+(`{rules_bus}/commands/{account_slug}/{product_id}/{device_id}/…`, see Mode 3) or call
+REST `POST /api/v1/devices/{id}/rpc` with a user Bearer token.
 
-Auth: `Authorization: Bearer <plugin_token>` header. Token is issued
-at registration, limited to plugin operations only.
+When the HTTP endpoint lands, a plugin will call the platform at `PLATFORM_URL` (env var or
+from the registration response), with standard JSON-RPC 2.0 calls carrying `id`, and
+authenticate with `Authorization: Bearer <plugin_token>` — a token issued at registration,
+limited to plugin operations only.
 
-#### 4.4.1 `platform.invoke_rpc` (planned)
+#### 4.4.1 `platform.invoke_rpc` — implemented on the rules bus
 
-Send RPC command to the device bound to this plugin.
+Over the discovery contract, `platform.invoke_rpc` targets a device of the plugin's own
+account by `product_id` / `device_id` (not by `binding_id`), accepts `method`, `params`,
+`timeout_ms` and `wait` (default `true`), and returns the RPC result (`request_id`, `status`,
+`code`, `message`, `data`); `wait: false` returns immediately with `accepted: true` and
+`status: "pending"`, and the call is recorded with `correlation_id = "extplg:{plugin_id}"`.
+See [20-external-plugin-discovery.md §3.6](20-external-plugin-discovery.md#36-platforminvoke_rpc).
+
+The HTTP JSON-RPC form with `binding_id` below remains **planned**:
 
 ```json
 {
@@ -603,7 +640,7 @@ Send RPC command to the device bound to this plugin.
 }
 ```
 
-Response:
+Response (planned shape):
 
 ```json
 {
@@ -615,7 +652,8 @@ Response:
 
 #### 4.4.2 `platform.set_attributes` — NOT IMPLEMENTED
 
-Set desired attributes / configuration to the device.
+Set desired attributes / configuration to the device. (Desired attributes can already be
+set through the commands subtree: `{rules_bus}/commands/{account_slug}/{product_id}/{device_id}/attributes/desired`.)
 
 ```json
 {
@@ -629,7 +667,13 @@ Set desired attributes / configuration to the device.
 }
 ```
 
-#### 4.4.3 `platform.get_device` — NOT IMPLEMENTED
+#### 4.4.3 `platform.get_device` — implemented on the rules bus
+
+`platform.get_device` over discovery returns the device summary, description, the full
+`reported` and `desired` attribute maps, the product's declared methods and live connection
+info, scoped to the plugin's account — see
+[20-external-plugin-discovery.md §3.3](20-external-plugin-discovery.md#33-platformget_device).
+The binding-based JSON-RPC form below remains **planned**:
 
 Get current device state (status, latest telemetry, attributes).
 
@@ -642,7 +686,7 @@ Get current device state (status, latest telemetry, attributes).
 }
 ```
 
-Response:
+Response (planned shape):
 
 ```json
 {
@@ -1112,10 +1156,11 @@ sequenceDiagram
 - [x] Registration, delete, regenerate MQTT password (`/api/v1/plugins/external`)
 - [x] Plugin receives its account's rules bus events over MQTT (status, telemetry, event, attributes, rpc/result, ota, log)
 - [x] Plugin can send RPC / desired attributes / OTA via `{rules_bus}/commands/{account_slug}/…` (own account only)
-- [ ] Interaction via JSON-RPC 2.0 (`/api/plugins/external/rpc`) — **planned**
+- [x] Plugin can discover devices, products, attributes and RPC methods and invoke RPC over the rules bus (`platform.*`, contract v1 — see [20-external-plugin-discovery.md](20-external-plugin-discovery.md))
+- [ ] Interaction via JSON-RPC 2.0 over HTTP (`/api/plugins/external/rpc`) — **planned**
 - [ ] Webhook / polling / gRPC transports, heartbeat — **planned**
-- [ ] Plugin can call RPC on bound device (`platform.invoke_rpc`) — **planned** (`InvokeRPCForPlugin` exists in code but is not wired to any endpoint)
-- [ ] Plugin can set device attributes (`platform.set_attributes`) — **planned**
+- [ ] Plugin bindings and calling RPC by `binding_id` — **planned** (the discovery contract invokes RPC by `product_id` / `device_id` within the plugin's account)
+- [ ] Plugin can set device attributes (`platform.set_attributes`) — **planned** (desired attributes are already settable via the `attributes/desired` command)
 - [ ] `tick` / `apply` events and device bindings for external plugins — **planned**
 - [ ] Behavior identical to internal plugins — same event model, same lifecycle — **planned**
 
@@ -1128,8 +1173,8 @@ sequenceDiagram
 - **Sandbox**: run untrusted plugins in WASM or container.
 - **Metrics**: event counter, error rate, latency per plugin.
 - **Hot reload**: re-register without unbinding devices.
-- **`platform.set_attributes`**: allow plugins to set device desired attributes.
-- **`platform.get_device`**: allow plugins to query device state.
+- **`platform.set_attributes`** in discovery: allow plugins to set device desired attributes
+  through the discovery envelope (the `attributes/desired` command already does this).
 - **Rate limiting**: 100 calls/sec per plugin token.
 
 ---
@@ -1141,4 +1186,5 @@ sequenceDiagram
 | [07-internal-plugins.md](07-internal-plugins.md) | In-process device plugins |
 | [06-automation.md](06-automation.md) | Node-RED & rules bus |
 | [04-mqtt.md](04-mqtt.md) | MQTT protocol & topics |
+| [20-external-plugin-discovery.md](20-external-plugin-discovery.md) | `platform.*` discovery contract over the rules bus |
 | [examples/plugins/](../../examples/plugins/) | MQTT code examples (Python, Go, Java, C++) |

@@ -123,6 +123,7 @@ func (b *Broker) resolve(topic, userID string) (*models.Device, string, string, 
 
 // handleCommand executes {prefix}/commands/{accountSlug}/{productID}/{deviceID}/{kind}
 // published by an external plugin; the device must belong to the plugin's account.
+// The reserved _platform product routes to the discovery contract instead.
 func (b *Broker) handleCommand(topic string, payload []byte, user string) {
 	slug := extPluginSlug(user)
 	root := protocol.RulesCommandsRootForAccount(strings.TrimRight(b.cfg.Rules.Prefix, "/"), slug)
@@ -138,6 +139,10 @@ func (b *Broker) handleCommand(topic string, payload []byte, user string) {
 	}
 	productID, deviceID := parts[0], parts[1]
 	kind := strings.Join(parts[2:], "/")
+	if productID == protocol.PseudoPlatform {
+		b.handleDiscoveryCommand(slug, deviceID, kind, payload, user)
+		return
+	}
 	d, err := b.plat.GetDeviceByAccountIdentity(slug, productID, deviceID)
 	if err != nil {
 		b.note("warn", "command", "", user, "", topic, "unknown device "+slug+"/"+productID+"."+deviceID, len(payload))

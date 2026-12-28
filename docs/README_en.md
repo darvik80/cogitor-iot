@@ -15,6 +15,7 @@
 | [Automation / Node-RED](en/06-automation.md) | Rules bus, Node-RED connected as an external plugin |
 | [Internal Plugins](en/07-internal-plugins.md) | In-process plugins, builtin catalog, lifecycle, RPC |
 | [External Plugins](en/08-external-plugins.md) | External plugins over MQTT (implemented); webhook / gRPC contract (planned) |
+| [External Plugin Discovery](en/20-external-plugin-discovery.md) | `platform.*` discovery over the MQTT rules bus: devices, attributes, methods, RPC |
 | [Product Schema](en/09-product-schema.md) | Product definition: metrics, attributes, RPC methods |
 | [MCP (LLM Tools)](en/10-mcp.md) | Model Context Protocol endpoint for AI tools |
 | [Operations](en/11-operations.md) | Backup, restore, monitoring, troubleshooting |

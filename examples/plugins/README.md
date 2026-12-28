@@ -8,6 +8,13 @@
 `account_slug` в ответе регистрации нет — примеры берут его из `mqtt_user`: это часть между
 `extplg_` и следующим `_` (`extplg_acme_mqtt-telemetry-logger` → `acme`).
 
+Узнать устройства, продукты, атрибуты и RPC-методы плагин может по контракту discovery на той же
+шине: запрос в `{rules_bus}/commands/{account_slug}/_platform/{plugin_id}/discovery`, ответ в
+`{rules_bus}/events/{account_slug}/_platform/{plugin_id}/discovery/reply` (`platform.hello`,
+`list_devices`, `get_device`, `list_products`, `list_methods`, `invoke_rpc`). Описание и пример
+клиента на Python — в [docs/ru/20-external-plugin-discovery.md](../../docs/ru/20-external-plugin-discovery.md)
+([English](../en/20-external-plugin-discovery.md)).
+
 ## Примеры
 
 | Язык | Файл | Описание |

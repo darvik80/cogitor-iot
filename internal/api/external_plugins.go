@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"cogitor-iot/internal/protocol"
 	"cogitor-iot/internal/services"
 )
 
@@ -51,7 +52,19 @@ func (s *Server) registerExternalPlugin(w http.ResponseWriter, r *http.Request) 
 		"mqtt_host": s.Plat.Cfg.Platform.BrokerHostPublic,
 		"mqtt_ws":   s.Plat.Cfg.MQTT.WSPublicURL(s.Plat.Cfg.Platform.BrokerHostPublic),
 		"rules_bus": s.Plat.Cfg.Rules.Prefix,
+		"discovery": discoveryInfo(s.Plat.Cfg.Rules.Prefix, slug, plugin.ID),
 	})
+}
+
+// discoveryInfo tells a freshly registered plugin where to send platform.*
+// discovery requests and which methods this platform answers.
+func discoveryInfo(prefix, slug, pluginID string) map[string]any {
+	return map[string]any{
+		"contract":      protocol.DiscoveryContract,
+		"command_topic": protocol.RulesDiscoveryCommandFor(prefix, slug, pluginID),
+		"reply_topic":   protocol.RulesDiscoveryReplyFor(prefix, slug, pluginID),
+		"methods":       services.DiscoveryMethods(),
+	}
 }
 
 func (s *Server) deleteExternalPlugin(w http.ResponseWriter, r *http.Request) {

@@ -1,6 +1,7 @@
 package mqtt
 
 import (
+	"context"
 	"cogitor-iot/internal/protocol"
 	"crypto/tls"
 	"crypto/x509"
@@ -61,13 +62,34 @@ type Broker struct {
 	sessions map[string]*sessMeta
 	evMu     sync.Mutex
 	events   []models.MQTTEvent
+
+	// External-plugin discovery workers (see discovery.go).
+	discCh       chan discoveryJob
+	discLimiter  *pluginRateLimiter
+	discOnce     sync.Once
+	discStop     chan struct{}
+	discStopOnce sync.Once
+	discCtx      context.Context
+	discCancel   context.CancelFunc
+	// discPublish is the test seam for reply publishes; nil means Publish at QoS 1.
+	discPublish func(topic string, payload []byte) error
 }
 
 func New(cfg config.Config, plat *services.Platform, log *slog.Logger) *Broker {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Broker{cfg: cfg, plat: plat, log: log, sessions: map[string]*sessMeta{}, aliasMax: topicAliasLimit(cfg.MQTT.TopicAliasMax)}
+	discCtx, discCancel := context.WithCancel(context.Background())
+	return &Broker{
+		cfg: cfg, plat: plat, log: log,
+		sessions:    map[string]*sessMeta{},
+		aliasMax:    topicAliasLimit(cfg.MQTT.TopicAliasMax),
+		discCh:      make(chan discoveryJob, discoveryQueueSize),
+		discLimiter: newPluginRateLimiter(discoveryRatePerSec, discoveryRateBurst),
+		discStop:    make(chan struct{}),
+		discCtx:     discCtx,
+		discCancel:  discCancel,
+	}
 }
 
 func (b *Broker) Connected() bool { return b.ok.Load() }
@@ -248,6 +270,10 @@ func resolveTLSPath(p string) string {
 
 func (b *Broker) Close() {
 	b.ok.Store(false)
+	b.discStopOnce.Do(func() {
+		b.discCancel()
+		close(b.discStop)
+	})
 	if b.server != nil {
 		_ = b.server.Close()
 	}

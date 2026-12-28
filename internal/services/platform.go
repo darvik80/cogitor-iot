@@ -78,6 +78,9 @@ type Platform struct {
 	Plugins         *PluginHub
 	ExternalPlugins *ExternalPluginHub
 
+	// discCatalogs caches live rpc-list catalogs requested through plugin discovery.
+	discCatalogs *discoveryCatalogCache
+
 	// alertTransport is the test seam for alert mail sent through Resend;
 	// production leaves it nil and uses the standard transport.
 	alertTransport http.RoundTripper
@@ -94,6 +97,7 @@ func New(database *db.DB, cfg config.Config, log *slog.Logger) *Platform {
 	}
 	p.Plugins = newPluginHub(p)
 	p.ExternalPlugins = newExternalPluginHub(p)
+	p.discCatalogs = &discoveryCatalogCache{entries: map[int64]discoveryCatalogEntry{}}
 	plugins.SetDefaultTZ(cfg.TimezoneOrUTC())
 	return p
 }

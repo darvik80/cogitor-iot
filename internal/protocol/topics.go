@@ -116,6 +116,30 @@ const (
 	CmdOTA               = "ota"
 )
 
+// External-plugin discovery on the rules bus: platform.* requests are addressed
+// to the reserved _platform pseudo-product. Real product and device ids must
+// start with an alphanumeric (services.idRe), so the leading underscore can
+// never collide with a real device.
+const (
+	PseudoPlatform    = "_platform"
+	PluginSelfSegment = "_self"
+	CmdDiscovery      = "discovery"
+	BusDiscoveryReply = "discovery/reply"
+	DiscoveryContract = 1
+)
+
+// RulesDiscoveryCommandFor returns the topic a plugin publishes platform.*
+// requests to: {prefix}/commands/{accountSlug}/_platform/{pluginID}/discovery.
+func RulesDiscoveryCommandFor(prefix, accountSlug, pluginID string) string {
+	return RulesCommandsRootForAccount(prefix, accountSlug) + PseudoPlatform + "/" + pluginID + "/" + CmdDiscovery
+}
+
+// RulesDiscoveryReplyFor returns the topic discovery replies arrive on:
+// {prefix}/events/{accountSlug}/_platform/{pluginID}/discovery/reply.
+func RulesDiscoveryReplyFor(prefix, accountSlug, pluginID string) string {
+	return RulesEventsRootForAccount(prefix, accountSlug) + PseudoPlatform + "/" + pluginID + "/" + BusDiscoveryReply
+}
+
 var mePrefixes = []string{"devices/me/", "dev/me/", "me/"}
 
 func UnwrapMe(capOp string) string {

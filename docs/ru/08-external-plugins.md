@@ -6,18 +6,23 @@
 > (`POST /api/v1/plugins/external` или Settings → External Plugins) и получает MQTT-креды
 > (`mqtt_user` = `extplg_{account_slug}_{plugin_id}`, одноразовый `mqtt_pass`; API-токена нет).
 > Плагин подписывается на `{rules_bus}/events/{account_slug}/#` и публикует в
-> `{rules_bus}/commands/…`. Также реализованы: список / удаление / `regenerate-mqtt` и
-> статус `online` / `offline` по состоянию MQTT-соединения.
+> `{rules_bus}/commands/…`. Также реализованы: список / удаление / `regenerate-mqtt`,
+> статус `online` / `offline` по состоянию MQTT-соединения и контракт discovery `platform.*`
+> на той же шине правил (`platform.hello`, `list_devices`, `get_device`, `list_products`,
+> `list_methods`, `invoke_rpc`; см. [20-external-plugin-discovery.md](20-external-plugin-discovery.md)).
 >
 > **Запланировано, не реализовано:** транспорты webhook, polling и gRPC; heartbeat; JSON-RPC
-> endpoint `/api/plugins/external/rpc`; уведомления `plugin.*` и методы `platform.*`;
-> поле регистрации `endpoint`; API-токены плагинов (хеширование, rate limit); колонки БД
+> endpoint `/api/plugins/external/rpc`; уведомления `plugin.*`; поле регистрации `endpoint`;
+> API-токены плагинов (хеширование, rate limit); колонки БД
 > `endpoint` / `auth_token_hash` / `mode` / `last_heartbeat_at`; привязка внешних плагинов
 > к устройствам и доставка им `tick` / `apply`. Разделы с их описанием сохранены как roadmap
 > и помечены **(запланировано)**.
 >
 > Команды публикуются в `{rules_bus}/commands/{account_slug}/{product_id}/{device_id}/…` со slug
-> собственного аккаунта плагина; устройство ищется внутри этого аккаунта. См. [06-automation.md → Мультиаккаунтные топики](06-automation.md#мультиаккаунтные-топики).
+> собственного аккаунта плагина; устройство ищется внутри этого аккаунта. Единственное
+> исключение — зарезервированный продукт `_platform`: запросы discovery идут в
+> `{rules_bus}/commands/{account_slug}/_platform/{plugin_id}/discovery`.
+> См. [06-automation.md → Мультиаккаунтные топики](06-automation.md#мультиаккаунтные-топики).
 
 ## 1. Обзор
 
@@ -249,12 +254,27 @@ Authorization: Bearer <admin JWT>
   "mqtt_host": "192.168.1.22",
   "mqtt_port": 1883,
   "mqtt_ws": "ws://192.168.1.22:8083/",
-  "rules_bus": "platform/v1"
+  "rules_bus": "platform/v1",
+  "discovery": {
+    "contract": 1,
+    "command_topic": "platform/v1/commands/acme/_platform/temp-alert/discovery",
+    "reply_topic": "platform/v1/events/acme/_platform/temp-alert/discovery/reply",
+    "methods": [
+      "platform.hello",
+      "platform.list_devices",
+      "platform.get_device",
+      "platform.list_products",
+      "platform.list_methods",
+      "platform.invoke_rpc"
+    ]
+  }
 }
 ```
 
 Поля ответа: `ok`, `id`, `mqtt_user` (`extplg_{account_slug}_{plugin_id}`), `mqtt_pass`,
-`mqtt_port`, `mqtt_host` (`BROKER_HOST_PUBLIC`), `mqtt_ws`, `rules_bus` (префикс шины правил).
+`mqtt_port`, `mqtt_host` (`BROKER_HOST_PUBLIC`), `mqtt_ws`, `rules_bus` (префикс шины правил),
+`discovery` (версия контракта, топики запроса и ответа discovery для плагина, поддерживаемые
+методы — см. [20-external-plugin-discovery.md](20-external-plugin-discovery.md)).
 
 **Сохраните `mqtt_pass` сразу** — он показывается только один раз (хранится только SHA-256 хеш).
 Новый пароль выдаёт `POST /api/v1/plugins/external/{id}/regenerate-mqtt`
@@ -567,21 +587,41 @@ sequenceDiagram
 }
 ```
 
-### 4.4 Вызовы Plugin → Platform (запланировано)
+### 4.4 Вызовы Plugin → Platform
 
-В v1.0.x нет ни JSON-RPC endpoint, ни токена плагина. Сейчас плагин отправляет команды
-через MQTT (`{rules_bus}/commands/…`, см. режим 3) или через REST
-`POST /api/v1/devices/{id}/rpc` с Bearer-токеном пользователя.
+У плагина есть два пути спросить платформу. Реализованный — **контракт discovery на
+MQTT-шине правил**: плагин публикует JSON-конверт в
+`{rules_bus}/commands/{account_slug}/_platform/{plugin_id}/discovery` и получает один ответ
+в `{rules_bus}/events/{account_slug}/_platform/{plugin_id}/discovery/reply`. Токен не нужен —
+только MQTT-учётные данные плагина; контракт покрывает `platform.hello`,
+`platform.list_devices`, `platform.get_device` (полные reported/desired-атрибуты,
+объявленные методы, сведения о подключении), `platform.list_products`,
+`platform.list_methods` (объявленная схема или живой `rpc-list` из прошивки) и
+`platform.invoke_rpc` (с управлением ожиданием), плюс курсорную пагинацию, ограничение
+частоты и коды ошибок. Полный справочник —
+[20-external-plugin-discovery.md](20-external-plugin-discovery.md).
 
-Плагин вызывает платформу по `PLATFORM_URL` (env var или из ответа регистрации).
-Все вызовы — стандартный JSON-RPC 2.0 с `id`, ожидают ответ.
+**HTTP JSON-RPC endpoint**, описанный ниже, по-прежнему запланирован: ни
+`/api/plugins/external/rpc`, ни API-токена плагина в v1.0.x нет. Ещё плагин может слать
+команды через MQTT (`{rules_bus}/commands/{account_slug}/{product_id}/{device_id}/…`,
+см. режим 3) или вызывать REST `POST /api/v1/devices/{id}/rpc` с Bearer-токеном
+пользователя.
 
-Авторизация: заголовок `Authorization: Bearer <plugin_token>`. Токен выдаётся
-при регистрации, ограничен только плагинными операциями.
+Когда HTTP endpoint появится, плагин будет вызывать платформу по `PLATFORM_URL` (env var
+или из ответа регистрации) стандартными вызовами JSON-RPC 2.0 с `id` и авторизоваться
+заголовком `Authorization: Bearer <plugin_token>` — токеном, выданным при регистрации и
+ограниченным только плагинными операциями.
 
-#### 4.4.1 `platform.invoke_rpc` (запланировано)
+#### 4.4.1 `platform.invoke_rpc` — реализовано на шине правил
 
-Отправить RPC-команду устройству, привязанному к этому плагину.
+В контракте discovery `platform.invoke_rpc` адресует устройство своего аккаунта по
+`product_id` / `device_id` (не по `binding_id`), принимает `method`, `params`, `timeout_ms`
+и `wait` (по умолчанию `true`) и возвращает результат RPC (`request_id`, `status`, `code`,
+`message`, `data`); `wait: false` сразу возвращает `accepted: true` и `status: "pending"`,
+а вызов записывается с `correlation_id = "extplg:{plugin_id}"`. См.
+[20-external-plugin-discovery.md §3.6](20-external-plugin-discovery.md#36-platforminvoke_rpc).
+
+HTTP-форма JSON-RPC с `binding_id` ниже остаётся **запланированной**:
 
 ```json
 {
@@ -597,7 +637,7 @@ sequenceDiagram
 }
 ```
 
-Ответ:
+Ответ (планируемая форма):
 
 ```json
 {
@@ -609,7 +649,8 @@ sequenceDiagram
 
 #### 4.4.2 `platform.set_attributes` — НЕ РЕАЛИЗОВАНО
 
-Отправить желаемые атрибуты / конфигурацию устройству.
+Отправить желаемые атрибуты / конфигурацию устройству. (Desired-атрибуты уже можно задать
+через поддерево команд: `{rules_bus}/commands/{account_slug}/{product_id}/{device_id}/attributes/desired`.)
 
 ```json
 {
@@ -623,7 +664,13 @@ sequenceDiagram
 }
 ```
 
-#### 4.4.3 `platform.get_device` — НЕ РЕАЛИЗОВАНО
+#### 4.4.3 `platform.get_device` — реализовано на шине правил
+
+`platform.get_device` в discovery возвращает сводку устройства, описание, полные карты
+атрибутов `reported` и `desired`, объявленные методы продукта и сведения о текущем
+подключении — в пределах аккаунта плагина; см.
+[20-external-plugin-discovery.md §3.3](20-external-plugin-discovery.md#33-platformget_device).
+JSON-RPC-форма с `binding_id` ниже остаётся **запланированной**:
 
 Получить текущее состояние устройства (статус, последнюю телеметрию, атрибуты).
 
@@ -636,7 +683,7 @@ sequenceDiagram
 }
 ```
 
-Ответ:
+Ответ (планируемая форма):
 
 ```json
 {
@@ -1116,10 +1163,11 @@ sequenceDiagram
 - [x] Регистрация, удаление, перевыпуск MQTT-пароля (`/api/v1/plugins/external`)
 - [x] Плагин получает события шины правил своего аккаунта по MQTT (status, telemetry, event, attributes, rpc/result, ota, log)
 - [x] Плагин может отправлять RPC / desired-атрибуты / OTA через `{rules_bus}/commands/{account_slug}/…` (только свой аккаунт)
-- [ ] Взаимодействие через JSON-RPC 2.0 (`/api/plugins/external/rpc`) — **запланировано**
+- [x] Плагин может узнать устройства, продукты, атрибуты и RPC-методы и вызвать RPC по шине правил (`platform.*`, контракт v1 — см. [20-external-plugin-discovery.md](20-external-plugin-discovery.md))
+- [ ] Взаимодействие через JSON-RPC 2.0 по HTTP (`/api/plugins/external/rpc`) — **запланировано**
 - [ ] Транспорты webhook / polling / gRPC, heartbeat — **запланировано**
-- [ ] Плагин может вызывать RPC на привязанном устройстве (`platform.invoke_rpc`) — **запланировано** (`InvokeRPCForPlugin` есть в коде, но не подключён ни к одному endpoint)
-- [ ] Плагин может устанавливать атрибуты устройства (`platform.set_attributes`) — **запланировано**
+- [ ] Привязки плагинов и вызов RPC по `binding_id` — **запланировано** (контракт discovery вызывает RPC по `product_id` / `device_id` внутри аккаунта плагина)
+- [ ] Плагин может устанавливать атрибуты устройства (`platform.set_attributes`) — **запланировано** (desired-атрибуты уже задаются командой `attributes/desired`)
 - [ ] События `tick` / `apply` и binding-и устройств для внешних плагинов — **запланировано**
 - [ ] Поведение идентично внутренним плагинам — та же модель событий, тот же жизненный цикл — **запланировано**
 
@@ -1132,8 +1180,8 @@ sequenceDiagram
 - **Песочница**: запуск недоверенных плагинов в WASM или контейнере.
 - **Метрики**: счётчик событий, частота ошибок, задержка по каждому плагину.
 - **Горячая перезагрузка**: перерегистрация без отвязки устройств.
-- **`platform.set_attributes`**: allow plugins to set device desired attributes.
-- **`platform.get_device`**: allow plugins to query device state.
+- **`platform.set_attributes`** в discovery: позволить плагинам задавать desired-атрибуты
+  устройств через конверт discovery (команда `attributes/desired` уже это делает).
 - **Rate limiting**: 100 calls/sec per plugin token.
 
 ---
@@ -1145,4 +1193,5 @@ sequenceDiagram
 | [07-internal-plugins.md](07-internal-plugins.md) | Встроенные плагины устройства |
 | [06-automation.md](06-automation.md) | Node-RED и шина правил |
 | [04-mqtt.md](04-mqtt.md) | MQTT-протокол и топики |
+| [20-external-plugin-discovery.md](20-external-plugin-discovery.md) | Контракт discovery `platform.*` на шине правил |
 | [examples/plugins/](../../examples/plugins/) | MQTT-примеры кода (Python, Go, Java, C++) |
