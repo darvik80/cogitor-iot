@@ -2,6 +2,11 @@
 
 All notable changes to Cogitor-IoT are documented in this file.
 
+## [Unreleased]
+
+### Changed
+- **Dashboard logo is the brand raster artwork.** The sidebar, login and setup pages render `web/public/logo-mark.png` (the chip "C" regenerated from the brand image in the same style, transparent) beside the HTML wordmark, and the browser tab uses PNG favicons `favicon.png` / `favicon-32.png` / `favicon-16.png` on a dark rounded tile so the neon mark stays legible on light browser chrome. The redrawn `favicon.svg` is gone.
+
 ## [2.0.0] - 2026-12-27
 
 ### Changed

@@ -245,7 +245,6 @@ pre {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
   font-family: "IBM Plex Mono", monospace;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -256,6 +255,9 @@ pre {
   height: 1.55rem;
   flex: 0 0 auto;
   border-radius: 0.28rem;
+  /* Negative flex gap is invalid CSS (clamps to 0), so the lockup overlap rides on
+     the mark: its traces already reach the box edge, and the wordmark tucks into them. */
+  margin-right: -0.12em;
 }
 
 /* The wordmark follows the heading's type size, which is responsive (.h3 shrinks on

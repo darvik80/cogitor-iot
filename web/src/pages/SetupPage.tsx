@@ -119,7 +119,7 @@ export function SetupPage() {
       <div className="login-wrap">
         <div className="login-box">
           <h1 className="h3 brand">
-            <img className="brand-mark" src="/favicon.svg" alt="" />
+            <img className="brand-mark" src="/logo-mark.png" alt="" />
             Setup <span>Complete</span>
           </h1>
           <div className="mt-3">
@@ -140,7 +140,7 @@ export function SetupPage() {
     <div className="login-wrap">
       <div className="login-box" style={{ width: 'min(560px, 100%)' }}>
         <h1 className="h3 brand mb-1">
-          <img className="brand-mark" src="/favicon.svg" alt="" />
+          <img className="brand-mark" src="/logo-mark.png" alt="" />
           Platform <span>Setup</span>
         </h1>
         <p className="muted small mb-3">Initial configuration wizard</p>
