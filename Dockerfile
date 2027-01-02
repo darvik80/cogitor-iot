@@ -36,17 +36,18 @@ RUN test -f internal/webui/dist/index.html \
 
 FROM alpine:3.24
 # /bin/sh is busybox ash: no brace expansion, list directories explicitly.
-# Same identity and layout as the .deb: fixed uid/gid, no home directory,
-# root-owned /opt/cogitor-iot and service-owned state under /var/opt/cogitor-iot.
+# Same identity and layout as the .deb (cogitor-net ADR-0038): fixed uid/gid,
+# no home directory, binary in /usr/sbin, config in /etc/cogitor-iot, state in
+# /var/lib/cogitor-iot, logs in /var/log/cogitor-iot.
 RUN apk add --no-cache ca-certificates tzdata su-exec \
   && addgroup -S -g 1000 cogitor-iot \
   && adduser -S -D -H -u 1000 -G cogitor-iot -h /nonexistent -s /sbin/nologin cogitor-iot \
-  && install -d -m 0755 -o root -g root /opt/cogitor-iot/bin /var/opt/cogitor-iot \
-  && install -d -m 0700 -o cogitor-iot -g cogitor-iot /var/opt/cogitor-iot/lib /var/opt/cogitor-iot/etc \
-  && install -d -m 2750 -o root -g cogitor-iot /var/opt/cogitor-iot/log
-ENV PATH=/opt/cogitor-iot/bin:$PATH
-WORKDIR /opt/cogitor-iot
-COPY --from=build /out/cogitor-iot /opt/cogitor-iot/bin/cogitor-iot
+  && install -d -m 0750 -o cogitor-iot -g cogitor-iot /etc/cogitor-iot \
+  && install -d -m 0700 -o cogitor-iot -g cogitor-iot /var/lib/cogitor-iot \
+  && install -d -m 0750 -o cogitor-iot -g cogitor-iot /var/log/cogitor-iot \
+  && install -m 0640 -o cogitor-iot -g cogitor-iot /dev/null /var/log/cogitor-iot/cogitor-iot.log
+WORKDIR /var/lib/cogitor-iot
+COPY --from=build /out/cogitor-iot /usr/sbin/cogitor-iot
 COPY docker-entrypoint.sh /docker-entrypoint.sh
 # Strip CR in case the build context comes from a Windows checkout (core.autocrlf).
 RUN sed -i 's/\r$//' /docker-entrypoint.sh && chmod +x /docker-entrypoint.sh
@@ -58,14 +59,14 @@ ENV HTTP_ADDR=:8080 \
     MQTT_ADDR=:1883 \
     MQTT_WS_ADDR=:8083 \
     MQTT_TLS_ADDR=:8883 \
-    SQLITE_PATH=/var/opt/cogitor-iot/lib/platform.db
+    SQLITE_PATH=/var/lib/cogitor-iot/platform.db
 EXPOSE 8080 9102 1883 8083 8883
 
 # lib: SQLite database + firmware; etc: config.yml written by the setup wizard + certs.
-VOLUME ["/var/opt/cogitor-iot/lib", "/var/opt/cogitor-iot/etc"]
+VOLUME ["/var/lib/cogitor-iot", "/etc/cogitor-iot"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget -qO- "http://127.0.0.1:${HTTP_ADDR##*:}/healthz" >/dev/null || exit 1
 
 ENTRYPOINT ["/docker-entrypoint.sh"]
-CMD ["/opt/cogitor-iot/bin/cogitor-iot"]
+CMD ["/usr/sbin/cogitor-iot"]

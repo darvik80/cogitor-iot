@@ -234,10 +234,10 @@ func TestLoadFirmwareBesideDatabase(t *testing.T) {
 	t.Setenv("DATABASE_DSN", "postgres://localhost:5432/cogitor")
 	t.Setenv("SQLITE_PATH", "")
 	c = Load()
-	if got, want := c.DataDir, filepath.Dir("/var/opt/cogitor-iot/lib/platform.db"); got != want {
+	if got, want := c.DataDir, filepath.Dir("/var/lib/cogitor-iot/platform.db"); got != want {
 		t.Errorf("DataDir with postgres = %q, want the packaged data dir %q", got, want)
 	}
-	if got, want := c.FirmwareDir(), filepath.Join(filepath.Dir("/var/opt/cogitor-iot/lib/platform.db"), "firmware"); got != want {
+	if got, want := c.FirmwareDir(), filepath.Join(filepath.Dir("/var/lib/cogitor-iot/platform.db"), "firmware"); got != want {
 		t.Errorf("FirmwareDir with postgres = %q, want %q", got, want)
 	}
 }

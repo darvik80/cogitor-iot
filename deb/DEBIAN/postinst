@@ -2,8 +2,8 @@
 set -e
 
 USER=cogitor-iot
-BIN=/opt/cogitor-iot/bin/cogitor-iot
-LOG=/var/opt/cogitor-iot/log/cogitor-iot.log
+BIN=/usr/sbin/cogitor-iot
+LOG=/var/log/cogitor-iot/cogitor-iot.log
 
 fail() {
     echo "postinst: $*" >&2
@@ -21,27 +21,14 @@ ensure_identities() {
 }
 
 ensure_directories() {
-    # The service runs from /opt, so a noexec or read-only /opt would surface as
-    # a systemd timeout instead of a reason. Refuse loudly at configure time.
-    if command -v findmnt >/dev/null 2>&1; then
-        mount_opts=$(findmnt -no OPTIONS -T /opt 2>/dev/null || true)
-        case ",$mount_opts," in
-            *,noexec,* | *,ro,*)
-                fail "/opt is mounted as $mount_opts; cogitor-iot runs from" \
-                    "/opt/cogitor-iot/bin and needs exec there"
-                ;;
-        esac
-    fi
-    # /opt/cogitor-iot/etc is root:cogitor-iot 0750 so the service can read the
-    # optional operator .env there; the rest of /opt is root:root 0755.
-    install -d -m 0750 -o root -g "$USER" /opt/cogitor-iot/etc
-    install -d -m 0755 -o root -g root /var/opt/cogitor-iot
-    # State (database, firmware, avatars) and the wizard-written config.yml and
-    # certs belong to the service and are closed to everybody else.
-    install -d -m 0700 -o "$USER" -g "$USER" /var/opt/cogitor-iot/lib
-    install -d -m 0700 -o "$USER" -g "$USER" /var/opt/cogitor-iot/etc
-    # setgid: files the service creates inherit the group instead of a stray one.
-    install -d -m 2750 -o root -g "$USER" /var/opt/cogitor-iot/log
+    # FHS layout (ADR-0038 in cogitor-net): host configuration in /etc, state
+    # in /var/lib, logs in /var/log. The service owns the config directory
+    # because the setup wizard writes config.yml and TLS material there; the
+    # unit's ConfigurationDirectory=/StateDirectory=/LogsDirectory= enforce the
+    # same ownership and modes on every start.
+    install -d -m 0750 -o "$USER" -g "$USER" /etc/cogitor-iot
+    install -d -m 0700 -o "$USER" -g "$USER" /var/lib/cogitor-iot
+    install -d -m 0750 -o "$USER" -g "$USER" /var/log/cogitor-iot
     if command -v systemd-tmpfiles >/dev/null 2>&1; then
         systemd-tmpfiles --create /usr/lib/tmpfiles.d/cogitor-iot.conf || true
     fi
@@ -91,11 +78,11 @@ cat >&2 <<EOF
   SMTP, MQTT TLS, etc.).
 
   Layout:
-    Application : /opt/cogitor-iot/bin/cogitor-iot
-                  /opt/cogitor-iot/etc/config.yml.example
-    Config      : /var/opt/cogitor-iot/etc/config.yml (written by the wizard)
-    State       : /var/opt/cogitor-iot/lib (database, firmware, avatars)
-    Logs        : /var/opt/cogitor-iot/log/cogitor-iot.log (plus journald)
+    Application : /usr/sbin/cogitor-iot
+    Config      : /etc/cogitor-iot/config.yml (written by the wizard)
+                  /etc/cogitor-iot/config.yml.example
+    State       : /var/lib/cogitor-iot (database, firmware, avatars)
+    Logs        : /var/log/cogitor-iot/cogitor-iot.log (plus journald)
 
   Service management:
     sudo systemctl status  cogitor-iot

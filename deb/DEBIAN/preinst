@@ -1,13 +1,20 @@
 #!/bin/sh
 set -e
 
-# Layout before 3.0 kept state in /opt/cogitor-iot/lib, the wizard config and
-# certs in /opt/cogitor-iot/etc and logs in /var/log/cogitor-iot. The package
-# does not move operator state; the install is refused with a recipe instead.
+# Three older layouts are refused rather than migrated; the package never moves
+# operator state. Under FHS (ADR-0038 in cogitor-net, Debian Policy §9.1.1) the
+# product lives in the distribution trees: /usr/sbin/cogitor-iot,
+# /etc/cogitor-iot, /var/lib/cogitor-iot, /var/log/cogitor-iot.
+# Refused layouts:
+#   - pre-2.0: /opt/cogitor-iot/{lib,etc/certs,etc/config.yml}, logs in
+#     /var/log/cogitor-iot/platform.log;
+#   - interim: /var/opt/cogitor-iot/{lib,etc,log};
+#   - interim: /opt/cogitor-iot/var/{lib,etc,log}.
 case "$1" in
     install|upgrade)
+        # ── pre-2.0 ───────────────────────────────────────────────────
         legacy=
-        for dir in /opt/cogitor-iot/lib /opt/cogitor-iot/etc/certs /var/log/cogitor-iot; do
+        for dir in /opt/cogitor-iot/lib /opt/cogitor-iot/etc/certs; do
             if [ -d "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
                 legacy=$dir
             fi
@@ -15,9 +22,18 @@ case "$1" in
         if [ -z "$legacy" ] && [ -s /opt/cogitor-iot/etc/config.yml ]; then
             legacy=/opt/cogitor-iot/etc/config.yml
         fi
+        if [ -z "$legacy" ] && [ -d /var/log/cogitor-iot ]; then
+            for f in /var/log/cogitor-iot/*; do
+                [ -e "$f" ] || continue
+                case "$f" in
+                    */cogitor-iot.log|*/cogitor-iot.log.*) ;;
+                    *) legacy=$f ;;
+                esac
+            done
+        fi
         if [ -n "$legacy" ]; then
             cat >&2 <<EOF
-preinst: this host still uses the pre-3.0 layout: $legacy holds
+preinst: this host still uses the pre-2.0 layout: $legacy holds
 preinst: configuration or service state that this package will not move.
 preinst: back it up, migrate it by hand, then install again:
 preinst:
@@ -25,12 +41,58 @@ preinst:   sudo install -d -m 0700 /root/cogitor-iot-old-layout
 preinst:   sudo cp -a /opt/cogitor-iot /root/cogitor-iot-old-layout/
 preinst:   sudo dpkg --purge cogitor-iot
 preinst:   sudo apt install ./cogitor-iot_<version>_amd64.deb
-preinst:   sudo cp -a /root/cogitor-iot-old-layout/cogitor-iot/lib/. /var/opt/cogitor-iot/lib/
-preinst:   sudo cp -a /root/cogitor-iot-old-layout/cogitor-iot/etc/config.yml /var/opt/cogitor-iot/etc/
-preinst:   [ ! -d /root/cogitor-iot-old-layout/cogitor-iot/etc/certs ] || sudo cp -a /root/cogitor-iot-old-layout/cogitor-iot/etc/certs /var/opt/cogitor-iot/etc/
-preinst:   sudo perl -pi -e 's{/opt/cogitor-iot/lib}{/var/opt/cogitor-iot/lib}g; s{/opt/cogitor-iot/etc/certs}{/var/opt/cogitor-iot/etc/certs}g' /var/opt/cogitor-iot/etc/config.yml
-preinst:   sudo chown -R cogitor-iot:cogitor-iot /var/opt/cogitor-iot/lib /var/opt/cogitor-iot/etc
+preinst:   sudo cp -a /root/cogitor-iot-old-layout/cogitor-iot/lib/. /var/lib/cogitor-iot/
+preinst:   sudo cp -a /root/cogitor-iot-old-layout/cogitor-iot/etc/config.yml /etc/cogitor-iot/
+preinst:   [ ! -d /root/cogitor-iot-old-layout/cogitor-iot/etc/certs ] || sudo cp -a /root/cogitor-iot-old-layout/cogitor-iot/etc/certs /etc/cogitor-iot/
+preinst:   sudo perl -pi -e 's{/opt/cogitor-iot/lib}{/var/lib/cogitor-iot}g; s{/opt/cogitor-iot/etc/certs}{/etc/cogitor-iot/certs}g' /etc/cogitor-iot/config.yml
+preinst:   sudo chown -R cogitor-iot:cogitor-iot /var/lib/cogitor-iot /etc/cogitor-iot
+preinst:   sudo chmod 0600 /etc/cogitor-iot/config.yml
 preinst:   sudo systemctl restart cogitor-iot.service
+EOF
+            exit 1
+        fi
+
+        # ── interim: product tree under /opt, variable part under /var/opt ──
+        if [ -d /var/opt/cogitor-iot ] && [ -n "$(ls -A /var/opt/cogitor-iot 2>/dev/null)" ]; then
+            cat >&2 <<'EOF'
+preinst: this host keeps cogitor-iot state under /var/opt/cogitor-iot (interim
+preinst: layout), which violates FHS §3.13.2 and is no longer used: binaries
+preinst: live in /usr/sbin, config in /etc/cogitor-iot, state in
+preinst: /var/lib/cogitor-iot and logs in /var/log/cogitor-iot. Move it by
+preinst: hand, then install:
+preinst:
+preinst:   sudo systemctl stop cogitor-iot
+preinst:   sudo mv /var/opt/cogitor-iot/lib /var/lib/cogitor-iot
+preinst:   sudo mv /var/opt/cogitor-iot/etc /etc/cogitor-iot
+preinst:   sudo mv /var/opt/cogitor-iot/log /var/log/cogitor-iot
+preinst:   sudo rmdir /var/opt/cogitor-iot
+preinst:   sudo perl -pi -e 's{/var/opt/cogitor-iot/lib}{/var/lib/cogitor-iot}g; s{/var/opt/cogitor-iot/etc}{/etc/cogitor-iot}g; s{/var/opt/cogitor-iot/log}{/var/log/cogitor-iot}g' /etc/cogitor-iot/config.yml
+preinst:   sudo chown -R cogitor-iot:cogitor-iot /var/lib/cogitor-iot /etc/cogitor-iot /var/log/cogitor-iot
+preinst:   sudo chmod 0700 /var/lib/cogitor-iot && sudo chmod 0750 /etc/cogitor-iot /var/log/cogitor-iot
+preinst:   sudo chmod 0600 /etc/cogitor-iot/config.yml && sudo chmod 0640 /var/log/cogitor-iot/cogitor-iot.log
+preinst:   sudo apt install ./cogitor-iot_<version>_amd64.deb
+EOF
+            exit 1
+        fi
+
+        # ── interim: everything inside /opt/cogitor-iot/var ────────────
+        if [ -d /opt/cogitor-iot/var ] && [ -n "$(ls -A /opt/cogitor-iot/var 2>/dev/null)" ]; then
+            cat >&2 <<'EOF'
+preinst: this host keeps cogitor-iot state under /opt/cogitor-iot/var (interim
+preinst: layout), which this package no longer uses: binaries live in
+preinst: /usr/sbin, config in /etc/cogitor-iot, state in /var/lib/cogitor-iot
+preinst: and logs in /var/log/cogitor-iot. Move it by hand, then install:
+preinst:
+preinst:   sudo systemctl stop cogitor-iot
+preinst:   sudo mv /opt/cogitor-iot/var/lib /var/lib/cogitor-iot
+preinst:   sudo mv /opt/cogitor-iot/var/etc /etc/cogitor-iot
+preinst:   sudo mv /opt/cogitor-iot/var/log /var/log/cogitor-iot
+preinst:   sudo rmdir /opt/cogitor-iot/var
+preinst:   sudo perl -pi -e 's{/opt/cogitor-iot/var/lib}{/var/lib/cogitor-iot}g; s{/opt/cogitor-iot/var/etc}{/etc/cogitor-iot}g; s{/opt/cogitor-iot/var/log}{/var/log/cogitor-iot}g' /etc/cogitor-iot/config.yml
+preinst:   sudo chown -R cogitor-iot:cogitor-iot /var/lib/cogitor-iot /etc/cogitor-iot /var/log/cogitor-iot
+preinst:   sudo chmod 0700 /var/lib/cogitor-iot && sudo chmod 0750 /etc/cogitor-iot /var/log/cogitor-iot
+preinst:   sudo chmod 0600 /etc/cogitor-iot/config.yml && sudo chmod 0640 /var/log/cogitor-iot/cogitor-iot.log
+preinst:   sudo apt install ./cogitor-iot_<version>_amd64.deb
 EOF
             exit 1
         fi

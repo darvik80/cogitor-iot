@@ -205,7 +205,7 @@ export function SetupPage() {
                 name="database_dsn"
                 className="form-control mono"
                 defaultValue={state.database_dsn}
-                placeholder="/var/opt/cogitor-iot/lib/platform.db or postgres://..."
+                placeholder="/var/lib/cogitor-iot/platform.db or postgres://..."
               />
               <div className="form-text">
                 SQLite: file path. PostgreSQL: <code className="code">postgres://user:pass@host:5432/dbname?sslmode=disable</code>
@@ -361,15 +361,15 @@ export function SetupPage() {
           >
             <div>
               <label className="form-label">TLS Certificate Path</label>
-              <input name="mqtt_tls_cert" className="form-control mono" defaultValue={state.mqtt_tls_cert} placeholder="/var/opt/cogitor-iot/etc/certs/mqtt/cert.pem" />
+              <input name="mqtt_tls_cert" className="form-control mono" defaultValue={state.mqtt_tls_cert} placeholder="/etc/cogitor-iot/certs/mqtt/cert.pem" />
             </div>
             <div>
               <label className="form-label">TLS Key Path</label>
-              <input name="mqtt_tls_key" className="form-control mono" defaultValue={state.mqtt_tls_key} placeholder="/var/opt/cogitor-iot/etc/certs/mqtt/key.pem" />
+              <input name="mqtt_tls_key" className="form-control mono" defaultValue={state.mqtt_tls_key} placeholder="/etc/cogitor-iot/certs/mqtt/key.pem" />
             </div>
             <div>
               <label className="form-label">CA Certificate Path</label>
-              <input name="mqtt_tls_ca" className="form-control mono" defaultValue={state.mqtt_tls_ca} placeholder="/var/opt/cogitor-iot/etc/certs/mqtt/ca.pem" />
+              <input name="mqtt_tls_ca" className="form-control mono" defaultValue={state.mqtt_tls_ca} placeholder="/etc/cogitor-iot/certs/mqtt/ca.pem" />
               <div className="form-text">CA certificate that devices trust, served at /api/v1/mqtt/ca.pem. It does not turn on mutual TLS (set MQTT_TLS_CLIENT_AUTH=require for that). Auto-filled when using Generate.</div>
             </div>
             <div>

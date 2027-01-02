@@ -194,7 +194,7 @@ Cogitor-IoT — **self-hosted, одно-бинарный IoT-бэкенд и о�
 | NF-07 | Производительность | SQLite WAL (параллельное чтение при записи); PostgreSQL для крупных инсталляций |
 | NF-08 | Производительность | WebSocket fan-out (без polling) |
 | NF-09 | Надёжность | LWT; pending OTA на переподключение |
-| NF-10 | Конфигурация | Каскад: env → `./config.yml` → `/var/opt/cogitor-iot/etc/config.yml` (`.env` бинарник не читает) |
+| NF-10 | Конфигурация | Каскад: env → `./config.yml` → `/etc/cogitor-iot/config.yml` (`.env` бинарник не читает) |
 | NF-11 | Обслуживание | Миграции в `internal/db/migrations/`; автоприменение |
 | NF-12 | Расширяемость | Каталог плагинов с `init()`; form-driven UI |
 
@@ -332,8 +332,8 @@ graph TB
 | `MQTT_ADDR` | `:1883` | MQTT TCP-слушатель |
 | `MQTT_TLS_ADDR` | `:8883` | MQTT over TLS (активен только при заданных `MQTT_TLS_CERT` + `MQTT_TLS_KEY`) |
 | `DATABASE_DRIVER` | `sqlite` | `sqlite` \| `postgres` |
-| `DATABASE_DSN` | `/var/opt/cogitor-iot/lib/platform.db` | Путь к файлу SQLite или URL PostgreSQL (`postgres://…`) |
-| `SQLITE_PATH` | `/var/opt/cogitor-iot/lib/platform.db` | Устаревший алиас файла SQLite (используется, если `DATABASE_DSN` пуст) |
+| `DATABASE_DSN` | `/var/lib/cogitor-iot/platform.db` | Путь к файлу SQLite или URL PostgreSQL (`postgres://…`) |
+| `SQLITE_PATH` | `/var/lib/cogitor-iot/platform.db` | Устаревший алиас файла SQLite (используется, если `DATABASE_DSN` пуст) |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Публичный URL (OTA, email, OAuth) |
 | `JWT_SECRET` | dev-значение | Ключ подписи JWT — **сменить в production** (мастер настройки генерирует его сам) |
 | `TIMEZONE` | `UTC` | Часовая зона для расписаний и тихих часов |
@@ -347,7 +347,7 @@ graph TB
 
 1. Переменные окружения (OS env)
 2. `./config.yml`
-3. `/var/opt/cogitor-iot/etc/config.yml`
+3. `/etc/cogitor-iot/config.yml`
 
 Бинарник не читает файлы `.env`; `.env` полезен, только если Docker Compose или systemd `EnvironmentFile=` передаёт его в окружение процесса.
 
@@ -363,8 +363,8 @@ graph TB
 docker build -t cogitor-iot .
 docker run -d --name cogitor-iot \
   -p 8080:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v /srv/cogitor-iot/data:/var/opt/cogitor-iot/lib \
-  -v /srv/cogitor-iot/etc:/var/opt/cogitor-iot/etc \
+  -v /srv/cogitor-iot/data:/var/lib/cogitor-iot \
+  -v /srv/cogitor-iot/etc:/etc/cogitor-iot \
   cogitor-iot
 ```
 
@@ -372,7 +372,7 @@ docker run -d --name cogitor-iot \
 
 ### Debian-пакет
 
-`make deb` собирает `dist/cogitor-iot_<version>_amd64.deb` (systemd-юнит; бинарник и пример конфига в `/opt/cogitor-iot`, состояние, конфиг мастера и логи в `/var/opt/cogitor-iot`). См. [12-deploy-vds.md](12-deploy-vds.md).
+`make deb` собирает `dist/cogitor-iot_<version>_amd64.deb` (systemd-юнит; бинарник `/usr/sbin/cogitor-iot`, пример конфига `/etc/cogitor-iot/config.yml.example`, состояние `/var/lib/cogitor-iot`, логи `/var/log/cogitor-iot`). См. [12-deploy-vds.md](12-deploy-vds.md).
 
 ### Bare Metal (разработка)
 
@@ -384,8 +384,8 @@ make build        # web UI + Go binary → bin/cogitor-iot.exe
 ### Synology NAS
 
 - Gitea CI собирает образ на push в `master`
-- Монтирование `/volume1/docker/cogitor-iot/data` → `/var/opt/cogitor-iot/lib` для SQLite
-- Монтирование `/volume1/docker/cogitor-iot/etc` → `/var/opt/cogitor-iot/etc` (там `config.yml`, записанный мастером настройки; `.env` оттуда не читается)
+- Монтирование `/volume1/docker/cogitor-iot/data` → `/var/lib/cogitor-iot` для SQLite
+- Монтирование `/volume1/docker/cogitor-iot/etc` → `/etc/cogitor-iot` (там `config.yml`, записанный мастером настройки; `.env` оттуда не читается)
 - Порты и папки хоста — переменные репозитория Gitea (`COGITOR_HTTP_PORT`, `COGITOR_HOST_DIR`, …)
 
 ---

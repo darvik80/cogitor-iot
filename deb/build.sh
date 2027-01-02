@@ -30,43 +30,41 @@ make build-linux VERSION="$VERSION" COMMIT="$COMMIT"
     || { echo "ERROR: bin/cogitor-iot is not an ELF binary — build needs a Linux Go toolchain (GOOS=linux honored natively, not go.exe via WSL interop)"; exit 1; }
 
 # ── Prepare staging area ─────────────────────────────────────────────
-# Layout (see cogitor-net docs/playbooks/service-account.md):
-#   /opt/cogitor-iot/{bin,etc}        — immutable: binary, config example
-#   /var/opt/cogitor-iot/{lib,etc}    — service state and wizard config/certs
-#   /var/opt/cogitor-iot/log          — file log
-#   /usr/lib/tmpfiles.d/cogitor-iot.conf, /etc/logrotate.d/cogitor-iot
-# The /var/opt directories are created by postinst (they are owned by the
-# service user); only the root-owned /opt tree is shipped in the archive.
+# FHS layout (cogitor-net ADR-0038, Debian Policy §9.1.1):
+#   /usr/sbin/cogitor-iot             — daemon binary (FHS §4.10.1)
+#   /etc/cogitor-iot/config.yml.example — package config example (FHS §3.7)
+#   /var/lib/cogitor-iot              — service state (FHS §5.8.1)
+#   /var/log/cogitor-iot              — file log (FHS §5.10.1)
+#   /usr/lib/systemd/system/cogitor-iot.service, /usr/lib/tmpfiles.d/cogitor-iot.conf,
+#   /etc/logrotate.d/cogitor-iot
+# State, log and config directories are created by postinst and the unit's
+# StateDirectory=/LogsDirectory=/ConfigurationDirectory=; only package files
+# are shipped in the archive.
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 
 PKG="${STAGE}/cogitor-iot"
 mkdir -p "${PKG}/DEBIAN"
-mkdir -p "${PKG}/opt/cogitor-iot/bin"
-mkdir -p "${PKG}/opt/cogitor-iot/etc"
+mkdir -p "${PKG}/usr/sbin"
+mkdir -p "${PKG}/etc/cogitor-iot"
 mkdir -p "${PKG}/etc/logrotate.d"
-mkdir -p "${PKG}/lib/systemd/system"
+mkdir -p "${PKG}/usr/lib/systemd/system"
 mkdir -p "${PKG}/usr/lib/tmpfiles.d"
 
 # Binary
-install -m 0755 bin/cogitor-iot "${PKG}/opt/cogitor-iot/bin/cogitor-iot"
+install -m 0755 bin/cogitor-iot "${PKG}/usr/sbin/cogitor-iot"
 
-# Configuration example: 0644 root:root under the 0750 root:cogitor-iot etc.
-install -m 0644 "${PROJECT_ROOT}/config.yml.example" "${PKG}/opt/cogitor-iot/etc/config.yml.example"
+# Configuration example
+install -m 0644 "${PROJECT_ROOT}/config.yml.example" "${PKG}/etc/cogitor-iot/config.yml.example"
 
 # Log rotation
 install -m 0644 "${SCRIPT_DIR}/logrotate" "${PKG}/etc/logrotate.d/cogitor-iot"
 
-# Systemd unit
-install -m 0644 "${SCRIPT_DIR}/cogitor-iot.service" "${PKG}/lib/systemd/system/cogitor-iot.service"
+# Systemd unit (Policy §10.1: /usr/lib/systemd/system, never /lib/systemd/system)
+install -m 0644 "${SCRIPT_DIR}/cogitor-iot.service" "${PKG}/usr/lib/systemd/system/cogitor-iot.service"
 
-# tmpfiles fragment (recreates /var/opt/cogitor-iot/* at boot)
+# tmpfiles fragment (recreates the log file at boot with the service's ownership)
 install -m 0644 "${SCRIPT_DIR}/tmpfiles" "${PKG}/usr/lib/tmpfiles.d/cogitor-iot.conf"
-
-# Directory ownership: the shipped /opt tree is root-owned; postinst fixes the
-# group on etc (root:cogitor-iot 0750).
-chmod 0755 "${PKG}/opt/cogitor-iot"
-chmod 0750 "${PKG}/opt/cogitor-iot/etc"
 
 # ── DEBIAN control files ─────────────────────────────────────────────
 sed "s/^Version:.*/Version: ${VERSION}/" "${SCRIPT_DIR}/DEBIAN/control" \

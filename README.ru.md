@@ -105,17 +105,17 @@ go build -o bin/cogitor-iot.exe ./cmd/cogitor-iot       # собрать Go-би
 # Docker Hub (репозиторий не нужен), затем откройте http://<host>:8080/setup
 docker run -d --name cogitor-iot --restart unless-stopped \
   -p 8080:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v /srv/cogitor-iot/data:/var/opt/cogitor-iot/lib -v /srv/cogitor-iot/etc:/var/opt/cogitor-iot/etc \
+  -v /srv/cogitor-iot/data:/var/lib/cogitor-iot -v /srv/cogitor-iot/etc:/etc/cogitor-iot \
   darvik80/cogitor-iot:latest
 
 # Compose: образ с Docker Hub; порты и папки хоста задаются в .env (см. docs/ru/13-deploy-docker.md)
 cp .env.example .env && docker compose up -d     # --build — собрать из текущего checkout
 # + Node-RED: docker compose --profile nodered up -d
 
-# Или просто docker run: -p ХОСТ:КОНТЕЙНЕР, данные → /var/opt/cogitor-iot/lib, конфиг → /var/opt/cogitor-iot/etc
+# Или просто docker run: -p ХОСТ:КОНТЕЙНЕР, данные → /var/lib/cogitor-iot, конфиг → /etc/cogitor-iot
 docker build -t cogitor-iot .
 docker run -d --name cogitor-iot -p 8080:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v "$PWD/iot/data:/var/opt/cogitor-iot/lib" -v "$PWD/iot/etc:/var/opt/cogitor-iot/etc" cogitor-iot
+  -v "$PWD/iot/data:/var/lib/cogitor-iot" -v "$PWD/iot/etc:/etc/cogitor-iot" cogitor-iot
 ```
 
 ### 3. Первый запуск — мастер установки
@@ -446,7 +446,7 @@ platform/v1/commands/{account_slug}/{product_id}/{device_id}/ota
 
 ## Конфигурация
 
-Приоритет конфигурации (первый непустой выигрывает): **OS env → `./config.yml` → `/var/opt/cogitor-iot/etc/config.yml`**. Мастер установки записывает `config.yml` (в нём секреты — держите `chmod 600`). Бинарник **не читает** `.env`; `.env` используется только Docker Compose / systemd `EnvironmentFile`.
+Приоритет конфигурации (первый непустой выигрывает): **OS env → `./config.yml` → `/etc/cogitor-iot/config.yml`**. Мастер установки записывает `config.yml` (в нём секреты — держите `chmod 600`). Бинарник **не читает** `.env`; `.env` используется только Docker Compose / systemd `EnvironmentFile`.
 
 ### Основные переменные
 
@@ -461,11 +461,11 @@ platform/v1/commands/{account_slug}/{product_id}/{device_id}/ota
 | `MQTT_TLS_CA` | | Путь к CA-сертификату, которому доверяют устройства (`/api/v1/mqtt/ca.pem`); mTLS не включает |
 | `MQTT_TLS_CLIENT_AUTH` | `none` | `none` (только токен), `request` или `require` (взаимный TLS, нужен `MQTT_TLS_CA`) |
 | `MQTT_PUBLIC_PORT` / `MQTT_WS_PUBLIC_PORT` / `MQTT_TLS_PUBLIC_PORT` | порт слушателя | Порт для устройств, если хост пробрасывает другой (Docker `-p 11883:1883`) |
-| `SQLITE_PATH` | `/var/opt/cogitor-iot/lib/platform.db` | Файл БД SQLite (legacy, используйте DATABASE_DSN) |
+| `SQLITE_PATH` | `/var/lib/cogitor-iot/platform.db` | Файл БД SQLite (legacy, используйте DATABASE_DSN) |
 | `DATABASE_DRIVER` | `sqlite` | Драйвер БД: `sqlite` или `postgres` |
 | `DATABASE_DSN` | (auto) | DSN базы данных (напр. `postgres://user:pass@host/db?sslmode=disable`) |
 | `DB_MAX_OPEN_CONNS` | `8` | Читается, но пока не применяется (SQLite — 1, PostgreSQL — 8) |
-| `DATA_DIR` | (auto) | Каталог данных — в нём лежат прошивки и аватары. По умолчанию: каталог файла БД для SQLite, `/var/opt/cogitor-iot/lib` для серверной СУБД; рабочая директория не используется |
+| `DATA_DIR` | (auto) | Каталог данных — в нём лежат прошивки и аватары. По умолчанию: каталог файла БД для SQLite, `/var/lib/cogitor-iot` для серверной СУБД; рабочая директория не используется |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Публичный URL для OTA, email, OAuth. **Доступен с устройств** |
 | `PLATFORM_NAME` | `Cogitor-IoT` | Отображаемое имя платформы |
 | `TIMEZONE` | `UTC` | Часовая зона IANA для расписаний и тихих часов |
@@ -491,7 +491,7 @@ platform/v1/commands/{account_slug}/{product_id}/{device_id}/ota
 
 ### Docker
 
-Образ платформы собирается из корневого `Dockerfile` (см. [Запуск через Docker](#2-запуск-через-docker)). Тома образа: `/var/opt/cogitor-iot/lib` (SQLite `platform.db` + прошивки) и `/var/opt/cogitor-iot/etc` (`config.yml` от мастера установки + сертификаты); порты контейнера `8080 1883 8083 8883`.
+Образ платформы собирается из корневого `Dockerfile` (см. [Запуск через Docker](#2-запуск-через-docker)). Тома образа: `/var/lib/cogitor-iot` (SQLite `platform.db` + прошивки) и `/etc/cogitor-iot` (`config.yml` от мастера установки + сертификаты); порты контейнера `8080 1883 8083 8883`.
 
 `docker-compose.yml` в корне репозитория запускает платформу (образ `darvik80/cogitor-iot:latest` или локальная сборка, порты и папки хоста — из `.env`, необязательные настройки — из `platform.env`) и, с `--profile nodered`, Node-RED на `:1880`:
 

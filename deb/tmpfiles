@@ -1,8 +1,7 @@
-# Directories under /var/opt/cogitor-iot are recreated at boot: lib holds the
-# database, firmware and avatars; etc holds config.yml and certs written by the
-# setup wizard; log is group-writable so the service can append its log file.
-d /var/opt/cogitor-iot 0755 root root -
-d /var/opt/cogitor-iot/lib 0700 cogitor-iot cogitor-iot -
-d /var/opt/cogitor-iot/etc 0700 cogitor-iot cogitor-iot -
-d /var/opt/cogitor-iot/log 2750 root cogitor-iot -
-f /var/opt/cogitor-iot/log/cogitor-iot.log 0640 cogitor-iot cogitor-iot -
+# State, log and config directories are created by the unit itself through
+# StateDirectory=/LogsDirectory=/ConfigurationDirectory= (FHS §5.8.1, §5.10.1,
+# §3.7.1; ADR-0038 in cogitor-net). Only the log file is listed here: systemd
+# opens StandardOutput=append: as root before dropping privileges, so the file
+# must already exist with the service's ownership.
+d /var/log/cogitor-iot 0750 cogitor-iot cogitor-iot -
+f /var/log/cogitor-iot/cogitor-iot.log 0640 cogitor-iot cogitor-iot -

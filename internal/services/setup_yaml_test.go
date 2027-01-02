@@ -12,7 +12,7 @@ import (
 
 func TestMarshalConfigYAMLRoundTrip(t *testing.T) {
 	cfg := config.Config{
-		Database: config.DatabaseConfig{Driver: "sqlite", DSN: "/var/opt/cogitor-iot/lib/platform.db"},
+		Database: config.DatabaseConfig{Driver: "sqlite", DSN: "/var/lib/cogitor-iot/platform.db"},
 		Auth:     config.AuthConfig{JWTSecret: "secret-value"},
 		Platform: config.PlatformConfig{PublicBaseURL: "https://iot.example", BrokerHostPublic: "mqtt.example"},
 		Email: config.EmailConfig{

@@ -16,8 +16,8 @@ graph TB
         direction TB
         NGINX["nginx :80 / :443<br/>TLS termination"]
         SYSTEMD["systemd<br/>cogitor-iot.service"]
-        PLAT["/opt/cogitor-iot/bin/cogitor-iot<br/>:8080 HTTP (REST + SSE)<br/>:1883 MQTT TCP<br/>:8083 MQTT-over-WS"]
-        DB[("SQLite (WAL)<br/>/var/opt/cogitor-iot/lib/")]
+        PLAT["/usr/sbin/cogitor-iot<br/>:8080 HTTP (REST + SSE)<br/>:1883 MQTT TCP<br/>:8083 MQTT-over-WS"]
+        DB[("SQLite (WAL)<br/>/var/lib/cogitor-iot/")]
 
         NGINX -->|"proxy_pass :8080"| PLAT
         NGINX -->|"proxy_pass :8083"| PLAT
@@ -32,7 +32,7 @@ graph TB
 
 > **Уточнение к диаграмме**: real-time канал дашборда — WebSocket `/api/v1/ws`, а не SSE. БД может быть SQLite (по умолчанию) или PostgreSQL (`DATABASE_DRIVER=postgres`, `DATABASE_DSN`).
 
-Раскладка одна — [Debian-пакет](#debian-пакет) (`make deb`). `deploy/remote-deploy.sh` и шаги ниже ставят всё в те же каталоги вручную, без учёта dpkg. Пакет не поддерживает раскладку до 3.0 (`/opt/cogitor-iot/lib`, `/opt/cogitor-iot/etc/config.yml`, `/var/log/cogitor-iot`): `preinst` отказывается обновлять такой хост и печатает рецепт миграции; пути перечислены в [Debian-пакет](#debian-пакет).
+Раскладка одна — [Debian-пакет](#debian-пакет) (`make deb`). `deploy/remote-deploy.sh` и шаги ниже ставят всё в те же каталоги вручную, без учёта dpkg. Раскладка следует FHS (`cogitor-net` ADR-0038, Debian Policy §9.1.1): демон — `/usr/sbin/cogitor-iot`, конфигурация — `/etc/cogitor-iot`, состояние — `/var/lib/cogitor-iot`, логи — `/var/log/cogitor-iot`. `preinst` отказывается обновлять хост, где ещё остались данные в старых раскладках (дерево `/opt/cogitor-iot/{lib,etc}` до 2.0 или промежуточные `/var/opt/cogitor-iot` и `/opt/cogitor-iot/var`), и печатает рецепт миграции; пути перечислены в [Debian-пакет](#debian-пакет).
 
 ## CI/CD pipeline
 
@@ -84,23 +84,22 @@ graph TB
 
 ### 1. Пользователь и каталоги
 
-Пакет создаёт их в `postinst` (при ручной установке повторите те же шаги). У сервисного пользователя нет домашнего каталога, а `/opt/cogitor-iot` остаётся во владении root — сервис туда не пишет.
+Пакет создаёт их в `postinst` (при ручной установке повторите те же шаги). У сервисного пользователя нет домашнего каталога. Бинарник и юнит остаются во владении root; сервису принадлежат `/etc/cogitor-iot` (мастер настройки пишет туда `config.yml` и сертификаты), `/var/lib/cogitor-iot` и `/var/log/cogitor-iot`.
 
 ```bash
 # На сервере
 sudo addgroup --system cogitor-iot
 sudo adduser --system --ingroup cogitor-iot --home /nonexistent --shell /usr/sbin/nologin --no-create-home cogitor-iot
-sudo install -d -m 0755 -o root -g root /opt/cogitor-iot /opt/cogitor-iot/bin /var/opt/cogitor-iot
-sudo install -d -m 0750 -o root -g cogitor-iot /opt/cogitor-iot/etc
-sudo install -d -m 0700 -o cogitor-iot -g cogitor-iot /var/opt/cogitor-iot/lib /var/opt/cogitor-iot/etc
-sudo install -d -m 2750 -o root -g cogitor-iot /var/opt/cogitor-iot/log
-sudo install -m 0640 -o cogitor-iot -g cogitor-iot /dev/null /var/opt/cogitor-iot/log/cogitor-iot.log
+sudo install -d -m 0750 -o cogitor-iot -g cogitor-iot /etc/cogitor-iot
+sudo install -d -m 0700 -o cogitor-iot -g cogitor-iot /var/lib/cogitor-iot
+sudo install -d -m 0750 -o cogitor-iot -g cogitor-iot /var/log/cogitor-iot
+sudo install -m 0640 -o cogitor-iot -g cogitor-iot /dev/null /var/log/cogitor-iot/cogitor-iot.log
 ```
 
 ### 2. Systemd unit
 
 ```ini
-# /etc/systemd/system/cogitor-iot.service
+# /usr/lib/systemd/system/cogitor-iot.service
 [Unit]
 Description=Cogitor-IoT
 After=network-online.target
@@ -110,15 +109,25 @@ Wants=network-online.target
 Type=simple
 User=cogitor-iot
 Group=cogitor-iot
-WorkingDirectory=/opt/cogitor-iot
-EnvironmentFile=-/opt/cogitor-iot/etc/.env
-ExecStart=/opt/cogitor-iot/bin/cogitor-iot
+WorkingDirectory=/var/lib/cogitor-iot
+EnvironmentFile=-/etc/cogitor-iot/.env
+ExecStart=/usr/sbin/cogitor-iot
 Restart=on-failure
 RestartSec=5
-# Файловый лог в /var/opt/cogitor-iot/log, ротация через /etc/logrotate.d/cogitor-iot.
-StandardOutput=append:/var/opt/cogitor-iot/log/cogitor-iot.log
-StandardError=append:/var/opt/cogitor-iot/log/cogitor-iot.log
+# Файловый лог в /var/log/cogitor-iot, ротация через /etc/logrotate.d/cogitor-iot.
+StandardOutput=append:/var/log/cogitor-iot/cogitor-iot.log
+StandardError=append:/var/log/cogitor-iot/cogitor-iot.log
 SyslogIdentifier=cogitor-iot
+
+# Состояние, логи и конфиг мастера живут в своих FHS-деревьях (cogitor-net
+# ADR-0038). systemd создаёт каталоги, назначает владельца и держит их
+# записываемыми при ProtectSystem=strict, поэтому ReadWritePaths= не нужен.
+StateDirectory=cogitor-iot
+StateDirectoryMode=0700
+LogsDirectory=cogitor-iot
+LogsDirectoryMode=0750
+ConfigurationDirectory=cogitor-iot
+ConfigurationDirectoryMode=0750
 
 # Hardening
 NoNewPrivileges=true
@@ -126,7 +135,6 @@ ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 UMask=0027
-ReadWritePaths=/var/opt/cogitor-iot/lib /var/opt/cogitor-iot/etc /var/opt/cogitor-iot/log
 
 [Install]
 WantedBy=multi-user.target
@@ -142,7 +150,7 @@ sudo systemctl enable cogitor-iot
 Сам бинарник `.env` не читает; здесь файл загружает systemd через `EnvironmentFile=` в юните выше. Заданные здесь значения — это OS env, поэтому они перекрывают любой `config.yml`.
 
 ```bash
-sudo tee /opt/cogitor-iot/etc/.env << 'EOF'
+sudo tee /etc/cogitor-iot/.env << 'EOF'
 # --- Обязательные ---
 PUBLIC_BASE_URL=https://iot.cogitor.dev
 JWT_SECRET=<сгенерировать-случайный-64-символа>
@@ -153,7 +161,7 @@ MQTT_WS_PUBLIC_URL=wss://iot.cogitor.dev/mqtt
 
 # --- База данных (SQLite по умолчанию; или DATABASE_DRIVER=postgres + DSN postgres://) ---
 DATABASE_DRIVER=sqlite
-DATABASE_DSN=/var/opt/cogitor-iot/lib/platform.db
+DATABASE_DSN=/var/lib/cogitor-iot/platform.db
 
 # --- Сеть ---
 HTTP_ADDR=:8080
@@ -165,8 +173,8 @@ TELEMETRY_RETENTION_DAYS=30
 LOG_LEVEL=info
 EOF
 
-sudo chown root:cogitor-iot /opt/cogitor-iot/etc/.env
-sudo chmod 640 /opt/cogitor-iot/etc/.env
+sudo chown root:cogitor-iot /etc/cogitor-iot/.env
+sudo chmod 640 /etc/cogitor-iot/.env
 ```
 
 ### 4. Первый запуск — мастер настройки
@@ -174,8 +182,8 @@ sudo chmod 640 /opt/cogitor-iot/etc/.env
 Администратора в env нет (переменные `ADMIN_*` игнорируются). При первом запуске БД пуста, поэтому платформа вместо дашборда поднимает на `:8080` **мастер настройки** (`/setup`, API `/api/v1/setup/*`). Он создаёт администратора и аккаунт по умолчанию — см. [Эксплуатация → мастер настройки](11-operations.md#первый-запуск-мастер-настройки).
 
 - Эндпоинты мастера без авторизации — откройте мастер **до** включения публичного сайта в nginx, например через `ssh -L 8080:127.0.0.1:8080 user@HOST` и `http://localhost:8080/setup`.
-- На шаге 1 DSN по умолчанию — `/var/opt/cogitor-iot/lib/platform.db`, тот же путь, на который указывает `DATABASE_DSN` в `.env`; `/var/opt/cogitor-iot/lib` доступен на запись при `ProtectSystem=strict`.
-- Мастер сохраняет результат (включая каталог сертификатов MQTT) в `/var/opt/cogitor-iot/etc/config.yml`; `/var/opt/cogitor-iot/etc` доступен на запись и переживает обновления.
+- На шаге 1 DSN по умолчанию — `/var/lib/cogitor-iot/platform.db`, тот же путь, на который указывает `DATABASE_DSN` в `.env`; `/var/lib/cogitor-iot` доступен на запись при `ProtectSystem=strict`.
+- Мастер сохраняет результат (включая каталог сертификатов MQTT) в `/etc/cogitor-iot/config.yml`; `/etc/cogitor-iot` доступен на запись и переживает обновления.
 - После завершения мастера перезапустите сервис, чтобы маршруты мастера отключились.
 
 ---
@@ -254,7 +262,7 @@ sudo nginx -t && sudo systemctl reload nginx
 | `iot-mqtt.cogitor.dev` → IP сервера | DNS only | `mqtt://iot-mqtt.cogitor.dev:1883`, `mqtts://iot-mqtt.cogitor.dev:8883` |
 
 ```bash
-# /opt/cogitor-iot/etc/.env
+# /etc/cogitor-iot/.env
 PUBLIC_BASE_URL=https://iot.cogitor.dev
 BROKER_HOST_PUBLIC=iot-mqtt.cogitor.dev
 MQTT_WS_PUBLIC_URL=wss://iot.cogitor.dev/mqtt
@@ -263,7 +271,7 @@ MQTT_WS_PUBLIC_URL=wss://iot.cogitor.dev/mqtt
 В `config.yml` (шаг 7 мастера пишет то же самое): `platform.broker_host_public` и `mqtt.ws_public_url`. После изменения перезапустите сервис — credentials устройств, Settings, статус MQTT и эндпоинт внешних плагинов покажут новый хост. Устройства, уже прошитые со старым хостом, нужно перепровизионить.
 
 - DNS-only имя раскрывает IP сервера; для «сырого» MQTT это неизбежно (если не брать Cloudflare Spectrum).
-- Для `mqtts://` сертификат брокера должен быть выпущен на `iot-mqtt.cogitor.dev` (например, `sudo certbot certonly --nginx -d iot-mqtt.cogitor.dev` или DNS-challenge; файлы сертификатов в `/var/opt/cogitor-iot/etc/certs/mqtt/` должны быть доступны на чтение пользователю `cogitor-iot`), а не Cloudflare Origin Certificate — устройства ему не доверяют. См. [05-mqtt-tls.md](05-mqtt-tls.md).
+- Для `mqtts://` сертификат брокера должен быть выпущен на `iot-mqtt.cogitor.dev` (например, `sudo certbot certonly --nginx -d iot-mqtt.cogitor.dev` или DNS-challenge; файлы сертификатов в `/etc/cogitor-iot/certs/mqtt/` должны быть доступны на чтение пользователю `cogitor-iot`), а не Cloudflare Origin Certificate — устройства ему не доверяют. См. [05-mqtt-tls.md](05-mqtt-tls.md).
 - В режиме SSL **Full (strict)** nginx всё равно нужен валидный сертификат для `iot.cogitor.dev` (Let's Encrypt или Cloudflare Origin Certificate).
 
 ---
@@ -297,9 +305,9 @@ MQTT_WS_PUBLIC_URL=wss://iot.cogitor.dev/mqtt
 make build-linux
 scp bin/cogitor-iot darvik@HOST:/tmp/cogitor-iot.new
 
-# На сервере — установить и перезапустить (бинарник в /opt остаётся во владении root)
+# На сервере — установить и перезапустить (бинарник в /usr/sbin остаётся во владении root)
 ssh darvik@HOST '
-  sudo install -o root -g root -m 755 /tmp/cogitor-iot.new /opt/cogitor-iot/bin/cogitor-iot
+  sudo install -o root -g root -m 755 /tmp/cogitor-iot.new /usr/sbin/cogitor-iot
   sudo systemctl restart cogitor-iot
   sleep 2
   systemctl is-active --quiet cogitor-iot && echo "OK" || echo "FAILED"
@@ -315,7 +323,7 @@ ssh darvik@HOST '
 sudo systemctl status cogitor-iot
 
 # Логи
-sudo tail -f /var/opt/cogitor-iot/log/cogitor-iot.log
+sudo tail -f /var/log/cogitor-iot/cogitor-iot.log
 sudo journalctl -u cogitor-iot -f
 
 # Health endpoints
@@ -338,7 +346,7 @@ mosquitto_pub -h iot.cogitor.dev -u 'product.device' -P '<token>' -t 'v1/t' -m '
 2. Ставит его через `dpkg -i` (перезапуск сервиса ~2 секунды простоя)
 3. Проверяет, что юнит активен и отвечает на `/healthz`
 
-SQLite-база и данные лежат в `/var/opt/cogitor-iot/lib/` — не затрагиваются при обновлении. При PostgreSQL данные хранятся на сервере БД; бэкап через `pg_dump` (см. [Эксплуатация → База данных](11-operations.md#база-данных)).
+SQLite-база и данные лежат в `/var/lib/cogitor-iot/` — не затрагиваются при обновлении. При PostgreSQL данные хранятся на сервере БД; бэкап через `pg_dump` (см. [Эксплуатация → База данных](11-operations.md#база-данных)).
 
 ---
 
@@ -353,15 +361,15 @@ sudo apt install ./dist/cogitor-iot_<version>_amd64.deb
 
 | Что | Где |
 |-----|-----|
-| Бинарник | `/opt/cogitor-iot/bin/cogitor-iot` (во владении root, не изменяется сервисом) |
+| Бинарник | `/usr/sbin/cogitor-iot` (во владении root, не изменяется сервисом) |
 | Системный пользователь / группа | `cogitor-iot` (создаётся в `postinst`, home `/nonexistent`, без login shell; удаляется при `purge`) |
-| Конфиг | `/var/opt/cogitor-iot/etc/config.yml` (записывается мастером настройки), сертификаты в `/var/opt/cogitor-iot/etc/certs/`; пример в `/opt/cogitor-iot/etc/config.yml.example`, необязательный операторский `/opt/cogitor-iot/etc/.env` |
-| Данные | `/var/opt/cogitor-iot/lib` (файл SQLite по умолчанию `/var/opt/cogitor-iot/lib/platform.db`, прошивки в `lib/firmware`) |
-| Логи | `/var/opt/cogitor-iot/log/cogitor-iot.log` (ротация через `/etc/logrotate.d/cogitor-iot`) |
-| systemd-юнит | `/lib/systemd/system/cogitor-iot.service` (исходник: `deb/cogitor-iot.service`) |
-| tmpfiles | `/usr/lib/tmpfiles.d/cogitor-iot.conf` (пересоздаёт каталоги состояния при загрузке) |
+| Конфиг | `/etc/cogitor-iot/config.yml` (записывается мастером настройки), сертификаты в `/etc/cogitor-iot/certs/`; пример в `/etc/cogitor-iot/config.yml.example`, необязательный операторский `/etc/cogitor-iot/.env` |
+| Данные | `/var/lib/cogitor-iot` (файл SQLite по умолчанию `/var/lib/cogitor-iot/platform.db`, прошивки в `/var/lib/cogitor-iot/firmware`) |
+| Логи | `/var/log/cogitor-iot/cogitor-iot.log` (ротация через `/etc/logrotate.d/cogitor-iot`) |
+| systemd-юнит | `/usr/lib/systemd/system/cogitor-iot.service` (исходник: `deb/cogitor-iot.service`) |
+| tmpfiles | `/usr/lib/tmpfiles.d/cogitor-iot.conf` (пересоздаёт каталог и файл лога при загрузке) |
 
-Юнит запускается от `cogitor-iot` с `WorkingDirectory=/opt/cogitor-iot`, необязательным `EnvironmentFile=/opt/cogitor-iot/etc/.env`, `ProtectSystem=strict`, `UMask=0027` и `ReadWritePaths=/var/opt/cogitor-iot/lib /var/opt/cogitor-iot/etc /var/opt/cogitor-iot/log`. `postinst` создаёт пользователя и каталоги, включает и (пере)запускает сервис и печатает адрес мастера `http://<host>:8080`. Мастер сохраняет результат в `/var/opt/cogitor-iot/etc/config.yml`; при обновлении файл сохраняется. `purge` удаляет файлы пакета, юнит, tmpfiles и пользователя, но оставляет `/var/opt/cogitor-iot/{lib,etc,log}` и печатает команду для их удаления. Хост на раскладке до 3.0 (`/opt/cogitor-iot/lib` или `/opt/cogitor-iot/etc/config.yml`) `preinst` отклоняет с шагами миграции. Предупреждения безопасности мастера действуют и здесь — завершите его до открытия порта 8080 наружу.
+Юнит запускается от `cogitor-iot` с `WorkingDirectory=/var/lib/cogitor-iot`, необязательным `EnvironmentFile=/etc/cogitor-iot/.env`, `ProtectSystem=strict` и `UMask=0027`; `StateDirectory=`/`LogsDirectory=`/`ConfigurationDirectory=` создают три каталога с нужным владельцем и держат их записываемыми при `ProtectSystem=strict` (поэтому `ReadWritePaths=` нет). `postinst` создаёт пользователя и каталоги, включает и (пере)запускает сервис и печатает адрес мастера `http://<host>:8080`. Мастер сохраняет результат в `/etc/cogitor-iot/config.yml`; при обновлении файл сохраняется. `purge` удаляет файлы пакета, юнит, tmpfiles и пользователя, но оставляет `/var/lib/cogitor-iot`, `/etc/cogitor-iot` и `/var/log/cogitor-iot` и печатает команду для их удаления. Хост на старой раскладке (до 2.0 — `/opt/cogitor-iot/{lib,etc}`, либо промежуточные `/var/opt/cogitor-iot` / `/opt/cogitor-iot/var`) `preinst` отклоняет с шагами миграции. Предупреждения безопасности мастера действуют и здесь — завершите его до открытия порта 8080 наружу.
 
 ---
 

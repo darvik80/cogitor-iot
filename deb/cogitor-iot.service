@@ -7,15 +7,26 @@ Wants=network-online.target
 Type=simple
 User=cogitor-iot
 Group=cogitor-iot
-WorkingDirectory=/opt/cogitor-iot
-EnvironmentFile=-/opt/cogitor-iot/etc/.env
-ExecStart=/opt/cogitor-iot/bin/cogitor-iot
+WorkingDirectory=/var/lib/cogitor-iot
+EnvironmentFile=-/etc/cogitor-iot/.env
+ExecStart=/usr/sbin/cogitor-iot
 Restart=on-failure
 RestartSec=5
-# File log under /var/opt/cogitor-iot/log, rotated via /etc/logrotate.d/cogitor-iot.
-StandardOutput=append:/var/opt/cogitor-iot/log/cogitor-iot.log
-StandardError=append:/var/opt/cogitor-iot/log/cogitor-iot.log
+# File log under /var/log/cogitor-iot, rotated via /etc/logrotate.d/cogitor-iot.
+StandardOutput=append:/var/log/cogitor-iot/cogitor-iot.log
+StandardError=append:/var/log/cogitor-iot/cogitor-iot.log
 SyslogIdentifier=cogitor-iot
+
+# State, logs and wizard-written config live in their FHS trees (ADR-0038 in
+# cogitor-net). systemd creates the directories, assigns the service user and
+# makes them writable under ProtectSystem=strict, so ReadWritePaths= and
+# tmpfiles directory lines are not needed.
+StateDirectory=cogitor-iot
+StateDirectoryMode=0700
+LogsDirectory=cogitor-iot
+LogsDirectoryMode=0750
+ConfigurationDirectory=cogitor-iot
+ConfigurationDirectoryMode=0750
 
 # Hardening
 NoNewPrivileges=true
@@ -23,7 +34,6 @@ ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 UMask=0027
-ReadWritePaths=/var/opt/cogitor-iot/lib /var/opt/cogitor-iot/etc /var/opt/cogitor-iot/log
 
 [Install]
 WantedBy=multi-user.target

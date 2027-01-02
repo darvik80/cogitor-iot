@@ -194,7 +194,7 @@ The guiding principle: **one process, one binary, zero external SaaS**.
 | NF-07 | **Performance** | SQLite WAL mode for concurrent reads during ingest (PostgreSQL for larger deployments) |
 | NF-08 | **Performance** | WebSocket fan-out for real-time dashboard updates (no polling) |
 | NF-09 | **Reliability** | MQTT session state; LWT for disconnect detection; pending OTA jobs delivered on reconnect |
-| NF-10 | **Configuration** | Priority cascade: OS env → `./config.yml` → `/var/opt/cogitor-iot/etc/config.yml` (`.env` is not read by the binary) |
+| NF-10 | **Configuration** | Priority cascade: OS env → `./config.yml` → `/etc/cogitor-iot/config.yml` (`.env` is not read by the binary) |
 | NF-11 | **Maintainability** | Database migrations in `internal/db/migrations/`; auto-applied at startup |
 | NF-12 | **Extensibility** | Plugin catalog with Go `init()` registration; form-driven UI generation |
 
@@ -332,8 +332,8 @@ Downlink topics in short style always carry the `v1/me/` prefix; the platform ne
 | `MQTT_ADDR` | `:1883` | Embedded MQTT TCP listen |
 | `MQTT_TLS_ADDR` | `:8883` | MQTT over TLS listen (active only when `MQTT_TLS_CERT` + `MQTT_TLS_KEY` are set) |
 | `DATABASE_DRIVER` | `sqlite` | `sqlite` \| `postgres` |
-| `DATABASE_DSN` | `/var/opt/cogitor-iot/lib/platform.db` | SQLite file path or PostgreSQL URL (`postgres://…`) |
-| `SQLITE_PATH` | `/var/opt/cogitor-iot/lib/platform.db` | Legacy alias for the SQLite file (used when `DATABASE_DSN` is empty) |
+| `DATABASE_DSN` | `/var/lib/cogitor-iot/platform.db` | SQLite file path or PostgreSQL URL (`postgres://…`) |
+| `SQLITE_PATH` | `/var/lib/cogitor-iot/platform.db` | Legacy alias for the SQLite file (used when `DATABASE_DSN` is empty) |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Public URL for OTA downloads, email links, OAuth callbacks |
 | `JWT_SECRET` | (dev default) | JWT signing key — **must change in production** (the setup wizard generates one) |
 | `TIMEZONE` | `UTC` | IANA timezone for schedules and quiet hours |
@@ -347,7 +347,7 @@ There is no default admin login: on first start with an empty database the platf
 
 1. OS environment variables
 2. `./config.yml`
-3. `/var/opt/cogitor-iot/etc/config.yml`
+3. `/etc/cogitor-iot/config.yml`
 
 The binary does not read `.env` files; `.env` is only useful if Docker Compose or a systemd `EnvironmentFile=` injects it into the process environment.
 
@@ -363,8 +363,8 @@ The platform image is built from the root `Dockerfile` and run with `docker run`
 docker build -t cogitor-iot .
 docker run -d --name cogitor-iot \
   -p 8080:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v /srv/cogitor-iot/data:/var/opt/cogitor-iot/lib \
-  -v /srv/cogitor-iot/etc:/var/opt/cogitor-iot/etc \
+  -v /srv/cogitor-iot/data:/var/lib/cogitor-iot \
+  -v /srv/cogitor-iot/etc:/etc/cogitor-iot \
   cogitor-iot
 ```
 
@@ -372,7 +372,7 @@ docker run -d --name cogitor-iot \
 
 ### Debian package
 
-`make deb` builds `dist/cogitor-iot_<version>_amd64.deb` (systemd unit; binary and config example under `/opt/cogitor-iot`, state, wizard config and logs under `/var/opt/cogitor-iot`). See [12-deploy-vds.md](12-deploy-vds.md).
+`make deb` builds `dist/cogitor-iot_<version>_amd64.deb` (systemd unit; binary `/usr/sbin/cogitor-iot`, config example `/etc/cogitor-iot/config.yml.example`, state `/var/lib/cogitor-iot`, logs `/var/log/cogitor-iot`). See [12-deploy-vds.md](12-deploy-vds.md).
 
 ### Bare Metal (development)
 
@@ -384,8 +384,8 @@ make build        # builds web UI + Go binary → bin/cogitor-iot.exe
 ### Synology NAS
 
 - Gitea CI builds image on push to `master`
-- Mounts `/volume1/docker/cogitor-iot/data` → `/var/opt/cogitor-iot/lib` for SQLite persistence
-- Mounts `/volume1/docker/cogitor-iot/etc` → `/var/opt/cogitor-iot/etc` (holds `config.yml` written by the setup wizard; `.env` there is not read)
+- Mounts `/volume1/docker/cogitor-iot/data` → `/var/lib/cogitor-iot` for SQLite persistence
+- Mounts `/volume1/docker/cogitor-iot/etc` → `/etc/cogitor-iot` (holds `config.yml` written by the setup wizard; `.env` there is not read)
 - Host ports and folders are Gitea repository variables (`COGITOR_HTTP_PORT`, `COGITOR_HOST_DIR`, …)
 
 ---

@@ -31,7 +31,7 @@ func LoadYAMLForce(path string) bool {
 // Both .yml and .yaml are accepted.
 var Files = []string{
 	"./config.yml", "./config.yaml",
-	"/var/opt/cogitor-iot/etc/config.yml", "/var/opt/cogitor-iot/etc/config.yaml",
+	"/etc/cogitor-iot/config.yml", "/etc/cogitor-iot/config.yaml",
 }
 
 // LoadFiles loads every existing file from Files and returns the paths that

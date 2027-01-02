@@ -1,4 +1,4 @@
-/var/opt/cogitor-iot/log/cogitor-iot.log {
+/var/log/cogitor-iot/cogitor-iot.log {
     weekly
     rotate 8
     size 10M

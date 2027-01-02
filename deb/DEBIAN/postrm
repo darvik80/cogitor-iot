@@ -22,10 +22,7 @@ case "$1" in
         rm -f /etc/logrotate.d/cogitor-iot
         # rmdir only: a non-empty directory means operator or service files are
         # still there and they are not the package's to delete.
-        rmdir /opt/cogitor-iot/etc 2>/dev/null || true
-        rmdir /opt/cogitor-iot/bin 2>/dev/null || true
-        rmdir /opt/cogitor-iot 2>/dev/null || true
-        rmdir /var/opt/cogitor-iot/etc 2>/dev/null || true
+        rmdir /etc/cogitor-iot 2>/dev/null || true
         if getent passwd "$USER" >/dev/null 2>&1; then
             deluser --quiet --system "$USER" 2>/dev/null || true
         fi
@@ -34,10 +31,12 @@ case "$1" in
         fi
         # stderr, not stdout: one line on stdout would abort the purge if dpkg
         # ever runs this script under a debconf frontend.
-        echo "postrm: service state is kept in /var/opt/cogitor-iot/lib, the wizard" \
-            "configuration in /var/opt/cogitor-iot/etc and logs in" \
-            "/var/opt/cogitor-iot/log. Remove them only after a verified backup:" \
-            "  rm -rf /var/opt/cogitor-iot/lib /var/opt/cogitor-iot/etc /var/opt/cogitor-iot/log" >&2
+        {
+            echo "postrm: service state is kept in /var/lib/cogitor-iot, the wizard"
+            echo "postrm: configuration in /etc/cogitor-iot and logs in /var/log/cogitor-iot."
+            echo "postrm: Remove them only after a verified backup:"
+            echo "postrm:   rm -rf /var/lib/cogitor-iot /etc/cogitor-iot /var/log/cogitor-iot"
+        } >&2
         ;;
     upgrade | disappear | failed-upgrade | abort-install | abort-upgrade)
         ;;
