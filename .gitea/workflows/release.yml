@@ -1,18 +1,20 @@
 name: Release
 
 # One build per tag: the .deb, the multi-arch image, the cogitor-products
-# package slot and the Gitea Release all come from the same commit, and the
-# version is the tag — version.txt has to agree with it, otherwise the run
-# fails instead of shipping mismatched artifacts.
+# package slot, the entry in the public apt repository and the Gitea Release all
+# come from the same commit, and the version is the tag — version.txt has to
+# agree with it, otherwise the run fails instead of shipping mismatched artifacts.
 #
 # Nothing deploys from here; that is deploy.yml, run by hand.
 #
 # Triggers: push of tag vX.Y.Z → build + publish
 #           workflow_dispatch → build only, nothing published
 #
-# Secrets: DOCKERHUB_USERNAME, DOCKERHUB_TOKEN, DEB_GITEA_TOKEN, GITEA_TOKEN.
+# Secrets: DOCKERHUB_USERNAME, DOCKERHUB_TOKEN, DEB_GITEA_TOKEN, GITEA_TOKEN,
+#          APT_REPO_TOKEN.
 # Variables (optional): GITEA_INTERNAL_URL, PRODUCTS_OWNER, PRODUCTS_REPO,
-#                       DOCKERHUB_IMAGE, DOCKER_PLATFORMS.
+#                       DOCKERHUB_IMAGE, DOCKER_PLATFORMS,
+#                       APT_REPO_URL, APT_SUITE, APT_COMPONENT.
 
 on:
   push:
@@ -30,6 +32,11 @@ env:
   PRODUCTS_OWNER: ${{ vars.PRODUCTS_OWNER || 'Cogitor' }}
   DOCKER_IMAGE: ${{ vars.DOCKERHUB_IMAGE || 'darvik80/cogitor-iot' }}
   DOCKER_PLATFORMS: ${{ vars.DOCKER_PLATFORMS || 'linux/amd64,linux/arm64' }}
+  # Which apt repository a release lands in is an instance setting, not a fact
+  # about this project — the same leg publishes to a staging repository elsewhere.
+  APT_REPO_URL: ${{ vars.APT_REPO_URL }}
+  APT_SUITE: ${{ vars.APT_SUITE || 'stable' }}
+  APT_COMPONENT: ${{ vars.APT_COMPONENT || 'main' }}
 
 jobs:
   # ── 0. Version ─────────────────────────────────────────────────────
@@ -177,6 +184,61 @@ jobs:
           # Versioned slot — immutable release
           curl -k -sSf -H "$AUTH" --upload-file "$DEB" "${BASE}/${VERSION}/${DEB}"
           echo "published ${VERSION} + latest to ${PRODUCTS_OWNER}/${PRODUCTS_BASE_PATH}"
+
+  # ── 3b. Into the public apt repository ─────────────────────────────
+  apt:
+    runs-on: ubuntu-latest
+    name: Publish into cogitor-repo
+    needs: [prepare, deb]
+    # Skipped, not failed, when no repository is configured: a fork or a fresh
+    # instance still releases, only without this leg.
+    if: needs.prepare.outputs.is_release == 'true' && vars.APT_REPO_URL != ''
+    steps:
+      - name: Download .deb
+        uses: actions/download-artifact@v3
+        with:
+          name: ${{ needs.prepare.outputs.deb }}
+
+      - name: Upload to the repository
+        env:
+          TOKEN: ${{ secrets.APT_REPO_TOKEN }}
+          DEB: ${{ needs.prepare.outputs.deb }}
+          URL: ${{ env.APT_REPO_URL }}
+          SUITE: ${{ env.APT_SUITE }}
+          COMPONENT: ${{ env.APT_COMPONENT }}
+        run: |
+          test -n "$TOKEN" || { echo "missing secret APT_REPO_TOKEN"; exit 1; }
+          # A write-scope token minted on the repository host, one per publishing
+          # project — the event journal of that host then names the project that
+          # shipped the archive, and revoking it stops one pipeline rather than all.
+          # Re-running this job is safe: identical bytes answer "already published",
+          # while a different build under the same version is refused so the index
+          # cannot change under a client that already downloaded it.
+          RESP="$(curl -k -sSf -X POST \
+            -H "Authorization: Bearer ${TOKEN}" \
+            --data-binary "@${DEB}" \
+            "${URL}/api/v1/packages?suite=${SUITE}&component=${COMPONENT}")"
+          echo "$RESP"
+          # A digest in the answer is how this job notices a silent truncation.
+          echo "$RESP" | grep -q '"sha256"' || { echo "no sha256 in the response"; exit 1; }
+          echo "published ${DEB} to ${SUITE}/${COMPONENT}"
+
+      - name: Verify the index
+        env:
+          URL: ${{ env.APT_REPO_URL }}
+          SUITE: ${{ env.APT_SUITE }}
+          COMPONENT: ${{ env.APT_COMPONENT }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          # Read back what apt reads, with no credential: /dists is public, and a
+          # package that is in the database yet absent from Packages is invisible to
+          # every client. Version follows Package in every stanza, so one -A1 window
+          # is the whole check — the repository keeps history, so presence of the
+          # name alone would pass on an older build.
+          PKGS="$(curl -k -sSf "${URL}/dists/${SUITE}/${COMPONENT}/binary-amd64/Packages")"
+          echo "$PKGS" | grep -A1 '^Package: cogitor-iot$' | grep -q "^Version: ${VERSION}$" \
+            || { echo "the served Packages has no cogitor-iot ${VERSION}"; exit 1; }
+          echo "cogitor-iot ${VERSION} is in the served index"
 
   # ── 4. Gitea Release ───────────────────────────────────────────────
   release:
