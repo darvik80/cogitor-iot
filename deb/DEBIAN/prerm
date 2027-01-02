@@ -4,5 +4,4 @@ set -e
 # Stop the service before files are removed
 if [ -d /run/systemd/system ]; then
     deb-systemd-invoke stop cogitor-iot.service >/dev/null 2>&1 || true
-    systemctl disable cogitor-iot.service >/dev/null 2>&1 || true
 fi

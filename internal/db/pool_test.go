@@ -52,7 +52,7 @@ func TestIsMemoryPath(t *testing.T) {
 		":memory:":                          true,
 		":memory":                           true,
 		"file:mem?mode=memory&cache=shared": true,
-		"/opt/cogitor-iot/lib/platform.db":  false,
+		"/var/opt/cogitor-iot/lib/platform.db": false,
 		"./data/platform.db":                false,
 		"/srv/memory.db":                    false,
 	}

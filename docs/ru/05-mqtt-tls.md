@@ -19,7 +19,7 @@ export MQTT_TLS_CERT=./certs/mqtt/cert.pem
 export MQTT_TLS_KEY=./certs/mqtt/key.pem
 
 # 3. Запустить платформу
-./bin/platform
+./bin/cogitor-iot
 ```
 
 TLS-слушатель запускается на `MQTT_TLS_ADDR` (по умолчанию `:8883`).
@@ -54,9 +54,9 @@ mqtt:
   addr: ":1883"
   ws_addr: ":8083"
   tls_addr: ":8883"
-  tls_cert: "/opt/cogitor-iot/etc/certs/mqtt/cert.pem"
-  tls_key: "/opt/cogitor-iot/etc/certs/mqtt/key.pem"
-  tls_ca: "/opt/cogitor-iot/etc/certs/mqtt/ca.pem"      # CA, которому доверяют устройства (mTLS не включает)
+  tls_cert: "/var/opt/cogitor-iot/etc/certs/mqtt/cert.pem"
+  tls_key: "/var/opt/cogitor-iot/etc/certs/mqtt/key.pem"
+  tls_ca: "/var/opt/cogitor-iot/etc/certs/mqtt/ca.pem"      # CA, которому доверяют устройства (mTLS не включает)
   # tls_client_auth: "require"                            # раскомментировать для взаимного TLS
   broker_host_public: "192.168.1.22"
 ```
@@ -79,7 +79,7 @@ make gen-mqtt-tls DIR=certs    # другой каталог
 
 ### Мастером настройки
 
-При первом запуске мастер настройки может сгенерировать сертификаты через `POST /api/v1/setup/generate-tls` (`{ "hosts"?: [...], "dir"? }`). В поле мастера **Certificate host names** укажите все имена, по которым устройства подключаются к брокеру, например значение `BROKER_HOST_PUBLIC` — `iot-mqtt.example.com`. У серверного сертификата CN — первое имя, а в SAN попадают все имена, плюс `localhost` и `127.0.0.1`. Имя брокера, уже сохранённое в мастере, добавляется автоматически. Каталог по умолчанию: `/opt/cogitor-iot/etc/certs/mqtt`. Создаются только `ca.pem`, `cert.pem` (серверный) и `key.pem`; клиентский сертификат **не** создаётся — для mTLS используйте `make gen-mqtt-tls` или openssl. CA самоподписан и не входит в публичные хранилища доверия: клиенты должны доверять `ca.pem` (или `GET /api/v1/mqtt/ca.pem`). Закрытый ключ CA сохраняется в `ca-key.pem` (0600), чтобы последующие серверные сертификаты выпускались под тем же CA. Храните его офлайн: любой, у кого он есть, может подписывать сертификаты брокера.
+При первом запуске мастер настройки может сгенерировать сертификаты через `POST /api/v1/setup/generate-tls` (`{ "hosts"?: [...], "dir"? }`). В поле мастера **Certificate host names** укажите все имена, по которым устройства подключаются к брокеру, например значение `BROKER_HOST_PUBLIC` — `iot-mqtt.example.com`. У серверного сертификата CN — первое имя, а в SAN попадают все имена, плюс `localhost` и `127.0.0.1`. Имя брокера, уже сохранённое в мастере, добавляется автоматически. Каталог по умолчанию: `/var/opt/cogitor-iot/etc/certs/mqtt`. Создаются только `ca.pem`, `cert.pem` (серверный) и `key.pem`; клиентский сертификат **не** создаётся — для mTLS используйте `make gen-mqtt-tls` или openssl. CA самоподписан и не входит в публичные хранилища доверия: клиенты должны доверять `ca.pem` (или `GET /api/v1/mqtt/ca.pem`). Закрытый ключ CA сохраняется в `ca-key.pem` (0600), чтобы последующие серверные сертификаты выпускались под тем же CA. Храните его офлайн: любой, у кого он есть, может подписывать сертификаты брокера.
 
 ### Через openssl
 
@@ -200,21 +200,21 @@ export MQTT_TLS_CLIENT_AUTH=require    # взаимный TLS; уберите д
 
 ## Docker-развёртывание
 
-Папка etc контейнера (`/opt/cogitor-iot/etc`) — bind-монтирование с хоста. Положите файлы в `<папка etc на хосте>/certs/mqtt/` (`./cogitor/etc/certs/mqtt/` при настройках по умолчанию корневого `docker-compose.yml`) и передайте пути — в `platform.env` для Compose или через `-e`:
+Папка etc контейнера (`/var/opt/cogitor-iot/etc`) — bind-монтирование с хоста. Положите файлы в `<папка etc на хосте>/certs/mqtt/` (`./cogitor/etc/certs/mqtt/` при настройках по умолчанию корневого `docker-compose.yml`) и передайте пути — в `platform.env` для Compose или через `-e`:
 
 ```bash
 docker run -d --name cogitor-iot \
   -p 8080:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v "$PWD/iot/data:/opt/cogitor-iot/lib" \
-  -v "$PWD/iot/etc:/opt/cogitor-iot/etc" \
-  -e MQTT_TLS_CERT=/opt/cogitor-iot/etc/certs/mqtt/cert.pem \
-  -e MQTT_TLS_KEY=/opt/cogitor-iot/etc/certs/mqtt/key.pem \
+  -v "$PWD/iot/data:/var/opt/cogitor-iot/lib" \
+  -v "$PWD/iot/etc:/var/opt/cogitor-iot/etc" \
+  -e MQTT_TLS_CERT=/var/opt/cogitor-iot/etc/certs/mqtt/cert.pem \
+  -e MQTT_TLS_KEY=/var/opt/cogitor-iot/etc/certs/mqtt/key.pem \
   darvik80/cogitor-iot:latest
 ```
 
 Процесс работает от пользователя `platform` (uid 1000), поэтому смонтированный `key.pem` должен быть доступен этому uid на чтение.
 
-Bare-metal / systemd: положите файлы в `/opt/cogitor-iot/etc/certs/mqtt/` и задайте `mqtt.tls_cert` / `mqtt.tls_key` в `config.yml` (или переменные окружения `MQTT_TLS_*`).
+Bare-metal / systemd: положите файлы в `/var/opt/cogitor-iot/etc/certs/mqtt/` и задайте `mqtt.tls_cert` / `mqtt.tls_key` в `config.yml` (или переменные окружения `MQTT_TLS_*`).
 
 Не забудьте открыть порт 8883 наружу, если устройства подключаются через TLS.
 

@@ -20,7 +20,7 @@ docker build -t localhost/cogitor-iot:latest .
          │
          ├── node:26-bookworm     → npm ci && npm run build  (React SPA)
          ├── golang:1.27-bookworm → go build                 (Go binary + embedded SPA)
-         └── alpine:3.24          → /opt/cogitor-iot/bin/platform
+         └── alpine:3.24          → /opt/cogitor-iot/bin/cogitor-iot
                                     │
                               ┌─────┴──────┐
                               │  Container │   user "platform" (uid 1000)
@@ -31,8 +31,8 @@ docker build -t localhost/cogitor-iot:latest .
                               └─────┬──────┘
                                     │
                  <host dir>/
-                 ├── data/ → /opt/cogitor-iot/lib   SQLite platform.db + firmware/
-                 └── etc/  → /opt/cogitor-iot/etc   config.yml (setup wizard) + certs/
+                 ├── data/ → /var/opt/cogitor-iot/lib   SQLite platform.db + firmware/
+                 └── etc/  → /var/opt/cogitor-iot/etc   config.yml (setup wizard) + certs/
 ```
 
 Image facts (`Dockerfile`, `docker-entrypoint.sh`):
@@ -41,8 +41,8 @@ Image facts (`Dockerfile`, `docker-entrypoint.sh`):
 |---|---|
 | Container ports | `8080` HTTP, `1883` MQTT, `8083` MQTT over WebSocket, `8883` MQTT over TLS (`EXPOSE`) |
 | Listen env | `HTTP_ADDR=:8080`, `MQTT_ADDR=:1883`, `MQTT_WS_ADDR=:8083`, `MQTT_TLS_ADDR=:8883` |
-| Database | `SQLITE_PATH=/opt/cogitor-iot/lib/platform.db` (default DSN; the setup wizard pre-fills the same path) |
-| Volumes | `/opt/cogitor-iot/lib`, `/opt/cogitor-iot/etc` (`VOLUME`) |
+| Database | `SQLITE_PATH=/var/opt/cogitor-iot/lib/platform.db` (default DSN; the setup wizard pre-fills the same path) |
+| Volumes | `/var/opt/cogitor-iot/lib`, `/var/opt/cogitor-iot/etc` (`VOLUME`) |
 | Health | `HEALTHCHECK` → `GET /healthz` (also answers in setup-wizard mode) |
 | Entrypoint | as root: `chown` of `lib/` and `etc/` to uid 1000, then `su-exec platform`; with `--user` it runs the command as is and you own volume permissions |
 
@@ -70,8 +70,8 @@ mkdir -p /srv/cogitor-iot/data /srv/cogitor-iot/etc
 docker pull darvik80/cogitor-iot:latest
 docker run -d --name cogitor-iot --restart unless-stopped \
   -p 8080:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v /srv/cogitor-iot/data:/opt/cogitor-iot/lib \
-  -v /srv/cogitor-iot/etc:/opt/cogitor-iot/etc \
+  -v /srv/cogitor-iot/data:/var/opt/cogitor-iot/lib \
+  -v /srv/cogitor-iot/etc:/var/opt/cogitor-iot/etc \
   darvik80/cogitor-iot:latest
 ```
 
@@ -100,8 +100,8 @@ services:
       - path: ./platform.env
         required: false
     volumes:
-      - ./data:/opt/cogitor-iot/lib
-      - ./etc:/opt/cogitor-iot/etc
+      - ./data:/var/opt/cogitor-iot/lib
+      - ./etc:/var/opt/cogitor-iot/etc
 ```
 
 ```bash
@@ -115,7 +115,7 @@ docker compose up -d
 3. **Image** → select it → **Run**:
    - container name `cogitor-iot`, enable **auto-restart**;
    - **Port settings**: local `9083` → container `8080`, `1883` → `1883`, `8083` → `8083`, `8883` → `8883` (TCP);
-   - **Volume settings**: `docker/cogitor-iot/data` → `/opt/cogitor-iot/lib`, `docker/cogitor-iot/etc` → `/opt/cogitor-iot/etc`;
+   - **Volume settings**: `docker/cogitor-iot/data` → `/var/opt/cogitor-iot/lib`, `docker/cogitor-iot/etc` → `/var/opt/cogitor-iot/etc`;
    - **Environment**: `MQTT_PUBLIC_PORT`, `MQTT_WS_PUBLIC_PORT`, `MQTT_TLS_PUBLIC_PORT` = the local ports chosen above (only needed when they differ from the container ports).
 4. Open `http://<nas-ip>:9083/setup`.
 
@@ -161,8 +161,8 @@ Without a `.env` the defaults below apply, so a bare `docker compose up -d` also
 | `COGITOR_MQTT_PORT` | `1883` | Host port → 1883, also `MQTT_PUBLIC_PORT` |
 | `COGITOR_MQTT_WS_PORT` | `8083` | Host port → 8083, also `MQTT_WS_PUBLIC_PORT` |
 | `COGITOR_MQTT_TLS_PORT` | `8883` | Host port → 8883, also `MQTT_TLS_PUBLIC_PORT` |
-| `COGITOR_DATA_DIR` | `./cogitor/data` | Host folder → `/opt/cogitor-iot/lib` |
-| `COGITOR_ETC_DIR` | `./cogitor/etc` | Host folder → `/opt/cogitor-iot/etc` |
+| `COGITOR_DATA_DIR` | `./cogitor/data` | Host folder → `/var/opt/cogitor-iot/lib` |
+| `COGITOR_ETC_DIR` | `./cogitor/etc` | Host folder → `/var/opt/cogitor-iot/etc` |
 | `NODERED_PORT` | `1880` | Node-RED host port (profile `nodered`) |
 
 Changes to `.env` apply on the next `docker compose up -d` (Compose recreates the container when ports, volumes or environment differ).
@@ -177,8 +177,8 @@ Changes to `.env` apply on the next `docker compose up -d` (Compose recreates th
 docker build -t cogitor-iot .
 docker run -d --name cogitor-iot --restart unless-stopped \
   -p 8080:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v "$PWD/cogitor/data:/opt/cogitor-iot/lib" \
-  -v "$PWD/cogitor/etc:/opt/cogitor-iot/etc" \
+  -v "$PWD/cogitor/data:/var/opt/cogitor-iot/lib" \
+  -v "$PWD/cogitor/etc:/var/opt/cogitor-iot/etc" \
   cogitor-iot
 ```
 
@@ -190,8 +190,8 @@ docker run -d --name cogitor-iot --restart unless-stopped \
   -e MQTT_PUBLIC_PORT=11883 \
   -e PUBLIC_BASE_URL=http://192.168.1.22:9083 \
   -e BROKER_HOST_PUBLIC=192.168.1.22 \
-  -v /srv/cogitor/data:/opt/cogitor-iot/lib \
-  -v /srv/cogitor/etc:/opt/cogitor-iot/etc \
+  -v /srv/cogitor/data:/var/opt/cogitor-iot/lib \
+  -v /srv/cogitor/etc:/var/opt/cogitor-iot/etc \
   cogitor-iot
 ```
 
@@ -204,20 +204,20 @@ The binary does not read `.env` files; use `-e VAR=…` or `--env-file <file>`.
 
 ## Configuration
 
-Priority: **OS env → `./config.yml` (= `/opt/cogitor-iot/config.yml`, not on a volume) → `/opt/cogitor-iot/etc/config.yml`**. Full variable list — [11-operations.md](11-operations.md#configuration).
+Priority: **OS env → `./config.yml` (= `/opt/cogitor-iot/config.yml`, not on a volume) → `/var/opt/cogitor-iot/etc/config.yml`**. Full variable list — [11-operations.md](11-operations.md#configuration).
 
 ### First start — setup wizard
 
 With an empty database the container serves the **setup wizard** on the HTTP port (`/setup`, API `/api/v1/setup/*`) — there is no default admin login and `ADMIN_*` variables are ignored. Details: [Operations → setup wizard](11-operations.md#first-start-setup-wizard).
 
-- Keep the SQLite DSN pre-filled in step 1 (`/opt/cogitor-iot/lib/platform.db`) — it is on the data volume.
-- The wizard writes `config.yml` to `/opt/cogitor-iot/etc/config.yml` (the etc volume) and continues starting the platform; the next container start reads it from there.
+- Keep the SQLite DSN pre-filled in step 1 (`/var/opt/cogitor-iot/lib/platform.db`) — it is on the data volume.
+- The wizard writes `config.yml` to `/var/opt/cogitor-iot/etc/config.yml` (the etc volume) and continues starting the platform; the next container start reads it from there.
 - In step 7 enter the **host-side** public URL and broker host (e.g. `http://192.168.1.22:9083`, `192.168.1.22`).
 - Setup endpoints are unauthenticated: run the wizard from a trusted network.
 
 ### MQTT TLS
 
-Put the files into `<host etc dir>/certs/mqtt/` (or let the wizard generate them into `/opt/cogitor-iot/etc/certs/mqtt`) and set `MQTT_TLS_CERT` / `MQTT_TLS_KEY` (paths inside the container: `/opt/cogitor-iot/etc/certs/mqtt/…`). See [05-mqtt-tls.md](05-mqtt-tls.md).
+Put the files into `<host etc dir>/certs/mqtt/` (or let the wizard generate them into `/var/opt/cogitor-iot/etc/certs/mqtt`) and set `MQTT_TLS_CERT` / `MQTT_TLS_KEY` (paths inside the container: `/var/opt/cogitor-iot/etc/certs/mqtt/…`). See [05-mqtt-tls.md](05-mqtt-tls.md).
 
 ---
 
@@ -227,7 +227,7 @@ Put the files into `<host etc dir>/certs/mqtt/` (or let the wizard generate them
 
 1. Prints the effective settings (handy to check that variables were picked up).
 2. Builds `localhost/<container>:latest` and `localhost/<container>:<version>` with `--pull`, `VERSION` (from `version.txt`), `COMMIT` (short SHA) and `BUILDPLATFORM` set to the host's own architecture — the toolchain stages must not fall back to the Dockerfile default here.
-3. Recreates the container with `--restart unless-stopped`, publishing all five ports and mounting `<COGITOR_HOST_DIR>/data` → `/opt/cogitor-iot/lib`, `<COGITOR_HOST_DIR>/etc` → `/opt/cogitor-iot/etc`. Docker creates missing host folders.
+3. Recreates the container with `--restart unless-stopped`, publishing all five ports and mounting `<COGITOR_HOST_DIR>/data` → `/var/opt/cogitor-iot/lib`, `<COGITOR_HOST_DIR>/etc` → `/var/opt/cogitor-iot/etc`. Docker creates missing host folders.
 4. Waits until the container healthcheck reports `healthy` (up to 2 min, stops early on `unhealthy`), rechecks after 30 s, otherwise prints the last 100 log lines and fails.
 5. Prunes dangling images.
 
@@ -285,8 +285,8 @@ docker build -t localhost/cogitor-iot:latest .
 docker rm -f cogitor-iot || true
 docker run -d --name cogitor-iot --restart unless-stopped \
   -p 9083:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v /volume1/docker/cogitor-iot/data:/opt/cogitor-iot/lib \
-  -v /volume1/docker/cogitor-iot/etc:/opt/cogitor-iot/etc \
+  -v /volume1/docker/cogitor-iot/data:/var/opt/cogitor-iot/lib \
+  -v /volume1/docker/cogitor-iot/etc:/var/opt/cogitor-iot/etc \
   localhost/cogitor-iot:latest
 ```
 
@@ -313,7 +313,7 @@ docker ps --filter name=cogitor-iot          # STATUS shows (healthy)
 docker logs -f cogitor-iot
 curl -fsS http://localhost:<HTTP port>/healthz
 curl -fsS http://localhost:<HTTP port>/readyz     # 503 until MQTT is up; "setup" in wizard mode
-docker exec cogitor-iot ls -l /opt/cogitor-iot/lib /opt/cogitor-iot/etc
+docker exec cogitor-iot ls -l /var/opt/cogitor-iot/lib /var/opt/cogitor-iot/etc
 ```
 
 ---

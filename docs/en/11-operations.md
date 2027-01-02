@@ -6,7 +6,7 @@ Guide for running, configuring, and maintaining the platform.
 
 ## Configuration
 
-Priority (first non-empty wins): **OS env → `./config.yml` → `/opt/cogitor-iot/etc/config.yml`**. The `.yaml` extension is accepted too (`config.yml` wins if both exist). The startup log line `config sources files=…` shows which files were applied; an unreadable or invalid file is logged as `config file ignored` with the reason.
+Priority (first non-empty wins): **OS env → `./config.yml` → `/var/opt/cogitor-iot/etc/config.yml`**. The `.yaml` extension is accepted too (`config.yml` wins if both exist). The startup log line `config sources files=…` shows which files were applied; an unreadable or invalid file is logged as `config file ignored` with the reason.
 
 YAML keys are flattened to env names (`server.public_base_url` → `SERVER_PUBLIC_BASE_URL`, `mqtt.addr` → `MQTT_ADDR`). Environment variables override YAML.
 
@@ -29,9 +29,9 @@ Full examples: `config.yml.example`, `.env.example`.
 | `BROKER_HOST_PUBLIC` | host of `PUBLIC_BASE_URL` (wizard) / `localhost` | MQTT host announced to devices for TCP and TLS. A URL or `host:port` is reduced to the host. Behind Cloudflare use a DNS-only name — see [12-deploy-vds](12-deploy-vds.md#cloudflare) |
 | `MQTT_WS_PUBLIC_URL` | — | Full MQTT-over-WebSocket URL announced to clients, e.g. `wss://iot.example.com/mqtt` behind nginx. Empty = `ws://{BROKER_HOST_PUBLIC}:{WS port}/` |
 | `DATABASE_DRIVER` | `sqlite` | `sqlite` \| `postgres` |
-| `DATABASE_DSN` | `/opt/cogitor-iot/lib/platform.db` | SQLite file path or PostgreSQL URL (`postgres://user:pass@host:5432/db?sslmode=disable`) |
-| `SQLITE_PATH` | `/opt/cogitor-iot/lib/platform.db` | Legacy: SQLite file used when `DATABASE_DSN` is empty |
-| `DATA_DIR` | directory of the SQLite file (`/opt/cogitor-iot/lib` for a server driver) | Base directory for runtime data (firmware, avatars) |
+| `DATABASE_DSN` | `/var/opt/cogitor-iot/lib/platform.db` | SQLite file path or PostgreSQL URL (`postgres://user:pass@host:5432/db?sslmode=disable`) |
+| `SQLITE_PATH` | `/var/opt/cogitor-iot/lib/platform.db` | Legacy: SQLite file used when `DATABASE_DSN` is empty |
+| `DATA_DIR` | directory of the SQLite file (`/var/opt/cogitor-iot/lib` for a server driver) | Base directory for runtime data (firmware, avatars) |
 | `OTA_DIR` | `{DATA_DIR}/firmware` | Firmware storage directory. A relative value is resolved against `DATA_DIR`, never the process working directory — under systemd `ProtectSystem=strict` makes the latter read-only |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Public URL (OTA, email, OAuth) |
 | `JWT_SECRET` | — | JWT signing key. If unset, the platform uses `settings.jwt_secret` from the DB, or generates a random one and stores it there (logged as a warning). If `JWT_SECRET` or `AUTH_JWT_SECRET` is **explicitly set to the public dev value**, the platform refuses to start |
@@ -55,9 +55,9 @@ If the configured database is empty (no users and no accounts) — or no databas
 
 Steps: **database** (driver + DSN) → **admin** (login, email, password) → **account** (slug, name) → **SMTP** → **JWT secret** (random value pre-generated) → **MQTT TLS** (paths, or generate a self-signed CA + server cert) → **public URL** (`PUBLIC_BASE_URL`, `BROKER_HOST_PUBLIC`) → **apply**.
 
-On apply the wizard creates the admin user, the default account and the admin membership, stores settings in the `settings` table and writes `config.yml` to `/opt/cogitor-iot/etc/config.yml` if that directory exists and is writable, otherwise to `./config.yml`. The process then reloads the config (values from the written file override env) and continues starting the full platform — no restart needed.
+On apply the wizard creates the admin user, the default account and the admin membership, stores settings in the `settings` table and writes `config.yml` to `/var/opt/cogitor-iot/etc/config.yml` if that directory exists and is writable, otherwise to `./config.yml`. The process then reloads the config (values from the written file override env) and continues starting the full platform — no restart needed.
 
-At startup the configuration comes from env → `./config.yml` → `/opt/cogitor-iot/etc/config.yml`; the only value read back from the `settings` table is `jwt_secret` (used when no real secret is configured). `config.yml` is written with mode `0600`. If the log shows `failed to write config.yml`, copy at least `database.*` into a config file or env manually. Also make sure the DSN chosen in step 1 is writable by the service user (the wizard pre-fills `/opt/cogitor-iot/lib/platform.db`).
+At startup the configuration comes from env → `./config.yml` → `/var/opt/cogitor-iot/etc/config.yml`; the only value read back from the `settings` table is `jwt_secret` (used when no real secret is configured). `config.yml` is written with mode `0600`. If the log shows `failed to write config.yml`, copy at least `database.*` into a config file or env manually. Also make sure the DSN chosen in step 1 is writable by the service user (the wizard pre-fills `/var/opt/cogitor-iot/lib/platform.db`).
 
 There is **no default login** (`admin/admin` or `admin@cogitor.local` does not exist on a fresh install).
 
@@ -112,7 +112,7 @@ Monitoring alerts follow the same setting. An email channel names only a recipie
 
 Selected by `DATABASE_DRIVER`:
 
-- **SQLite** (default) — pure-Go driver, WAL mode, `busy_timeout=5000`, `synchronous(NORMAL)`, read pool with an application-level writer gate (see above). File: `DATABASE_DSN` (legacy `SQLITE_PATH`), default `/opt/cogitor-iot/lib/platform.db`.
+- **SQLite** (default) — pure-Go driver, WAL mode, `busy_timeout=5000`, `synchronous(NORMAL)`, read pool with an application-level writer gate (see above). File: `DATABASE_DSN` (legacy `SQLITE_PATH`), default `/var/opt/cogitor-iot/lib/platform.db`.
 - **PostgreSQL** — `DATABASE_DRIVER=postgres`, `DATABASE_DSN=postgres://…` (if the DSN is empty the default is `postgres://localhost:5432/cogitor_iot?sslmode=disable`).
 
 Common to both:
@@ -282,7 +282,7 @@ Structured logs to **stdout** (`slog`):
 - `connect`, `disconnect`, `auth_fail`, `acl_deny`, `subscribe` — info
 - `ingest` (including telemetry), `command`, downlink `publish` — info
 
-Docker: `docker logs -f cogitor-iot` (container name from `deploy.yml`). Debian package / systemd: `/var/log/cogitor-iot/platform.log`.
+Docker: `docker logs -f cogitor-iot` (container name from `deploy.yml`). Debian package / systemd: `/var/opt/cogitor-iot/log/cogitor-iot.log` (and `journalctl -u cogitor-iot`).
 
 ```bash
 # Enable debug logs (Docker)

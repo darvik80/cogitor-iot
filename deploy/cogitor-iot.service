@@ -9,20 +9,21 @@ User=cogitor-iot
 Group=cogitor-iot
 WorkingDirectory=/opt/cogitor-iot
 EnvironmentFile=-/opt/cogitor-iot/etc/.env
-ExecStart=/opt/cogitor-iot/bin/platform
+ExecStart=/opt/cogitor-iot/bin/cogitor-iot
 Restart=on-failure
 RestartSec=5
-# Logs → /var/log/cogitor-iot/platform.log (rotated via /etc/logrotate.d/cogitor-iot)
-StandardOutput=append:/var/log/cogitor-iot/platform.log
-StandardError=append:/var/log/cogitor-iot/platform.log
+# File log under /var/opt/cogitor-iot/log, rotated via /etc/logrotate.d/cogitor-iot.
+StandardOutput=append:/var/opt/cogitor-iot/log/cogitor-iot.log
+StandardError=append:/var/opt/cogitor-iot/log/cogitor-iot.log
 SyslogIdentifier=cogitor-iot
 
 # Hardening
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=/opt/cogitor-iot/etc /opt/cogitor-iot/lib /var/log/cogitor-iot
 ProtectHome=true
 PrivateTmp=true
+UMask=0027
+ReadWritePaths=/var/opt/cogitor-iot/lib /var/opt/cogitor-iot/etc /var/opt/cogitor-iot/log
 
 [Install]
 WantedBy=multi-user.target

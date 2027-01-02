@@ -35,8 +35,8 @@ services:
       - path: ./platform.env
         required: false
     volumes:
-      - ${COGITOR_DATA_DIR:-./cogitor/data}:/opt/cogitor-iot/lib
-      - ${COGITOR_ETC_DIR:-./cogitor/etc}:/opt/cogitor-iot/etc
+      - ${COGITOR_DATA_DIR:-./cogitor/data}:/var/opt/cogitor-iot/lib
+      - ${COGITOR_ETC_DIR:-./cogitor/etc}:/var/opt/cogitor-iot/etc
 
   nodered:
     image: nodered/node-red:4.0

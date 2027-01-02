@@ -83,7 +83,7 @@ func NewSetupService(log *slog.Logger) *SetupService {
 		state: &SetupState{
 			CurrentStep:    1,
 			DatabaseDriver: "sqlite",
-			DatabaseDSN:    "/opt/cogitor-iot/lib/platform.db",
+			DatabaseDSN:    "/var/opt/cogitor-iot/lib/platform.db",
 			AdminLogin:     "admin",
 			AdminEmail:     "admin@example.com",
 			AccountSlug:    "default",
@@ -473,11 +473,12 @@ func EnsureJWTSecret(database *db.DB, cfg *config.Config) (string, error) {
 }
 
 // configYAMLPaths returns candidate paths for writing config.yml.
-// /opt/cogitor-iot/etc is the standard location, ./config.yml as fallback.
+// /var/opt/cogitor-iot/etc is the standard location (service-owned state, not
+// the read-only /opt tree), ./config.yml as fallback.
 func configYAMLPaths() []string {
-	if st, err := os.Stat("/opt/cogitor-iot/etc"); err == nil && st.IsDir() {
-		if err := syscallAccessW("/opt/cogitor-iot/etc"); err == nil {
-			return []string{"/opt/cogitor-iot/etc/config.yml", "config.yml"}
+	if st, err := os.Stat("/var/opt/cogitor-iot/etc"); err == nil && st.IsDir() {
+		if err := syscallAccessW("/var/opt/cogitor-iot/etc"); err == nil {
+			return []string{"/var/opt/cogitor-iot/etc/config.yml", "config.yml"}
 		}
 	}
 	return []string{"config.yml"}
@@ -689,18 +690,18 @@ func (s *SetupService) GenerateMQTTTLS(hosts []string, dir string) (*MQTTTLSResu
 
 // defaultCertDir returns where generated MQTT TLS certs are stored.
 func defaultCertDir() string {
-	return "/opt/cogitor-iot/etc/certs/mqtt"
+	return "/var/opt/cogitor-iot/etc/certs/mqtt"
 }
 
 // validateCertDir only allows the default cert dir or a relative path inside
 // the working directory; the endpoint is unauthenticated.
 func validateCertDir(dir string) error {
 	clean := filepath.Clean(dir)
-	if clean == filepath.Clean("/opt/cogitor-iot/etc/certs/mqtt") {
+	if clean == filepath.Clean("/var/opt/cogitor-iot/etc/certs/mqtt") {
 		return nil
 	}
 	if filepath.IsAbs(clean) || strings.HasPrefix(filepath.ToSlash(clean), "/") || !filepath.IsLocal(clean) {
-		return fmt.Errorf("cert dir must be /opt/cogitor-iot/etc/certs/mqtt or a relative path without '..'")
+		return fmt.Errorf("cert dir must be /var/opt/cogitor-iot/etc/certs/mqtt or a relative path without '..'")
 	}
 	return nil
 }

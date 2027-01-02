@@ -8,14 +8,14 @@ web:
 	cd web && npm ci && npm run build
 
 build: web
-	go build -ldflags="$(LDFLAGS)" -o bin/platform.exe ./cmd/cogitor-iot
+	go build -ldflags="$(LDFLAGS)" -o bin/cogitor-iot.exe ./cmd/cogitor-iot
 
 # Static binary for Cogitor VPS systemd (iot.cogitor.dev)
 build-linux: web
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="$(LDFLAGS)" -o bin/platform ./cmd/cogitor-iot
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="$(LDFLAGS)" -o bin/cogitor-iot ./cmd/cogitor-iot
 
 run: build
-	./bin/platform.exe
+	./bin/cogitor-iot.exe
 
 # Generate self-signed TLS certificates for MQTT broker (requires openssl)
 # Usage: make gen-mqtt-tls [DIR=./certs/mqtt] [CN=iot.local]

@@ -1,23 +1,48 @@
 #!/bin/sh
 set -e
 
-if [ "$1" = "purge" ]; then
-    # Remove systemd unit (already stopped by prerm)
-    rm -f /lib/systemd/system/cogitor-iot.service
-    rm -f /etc/logrotate.d/cogitor-iot
+USER=cogitor-iot
+UNIT=cogitor-iot.service
+
+drop_units() {
     if [ -d /run/systemd/system ]; then
+        systemctl disable --now "$UNIT" 2>/dev/null || true
         systemctl daemon-reload
+        systemctl reset-failed 2>/dev/null || true
     fi
+}
 
-    # Remove user and group
-    if getent passwd cogitor-iot >/dev/null 2>&1; then
-        deluser --system cogitor-iot >/dev/null 2>&1 || true
-    fi
-    if getent group cogitor-iot >/dev/null 2>&1; then
-        delgroup --system cogitor-iot >/dev/null 2>&1 || true
-    fi
-
-    # Remove all data
-    rm -rf /opt/cogitor-iot
-    rm -rf /var/log/cogitor-iot
-fi
+case "$1" in
+    remove)
+        drop_units
+        ;;
+    purge)
+        drop_units
+        rm -f /usr/lib/tmpfiles.d/cogitor-iot.conf
+        rm -f /etc/logrotate.d/cogitor-iot
+        # rmdir only: a non-empty directory means operator or service files are
+        # still there and they are not the package's to delete.
+        rmdir /opt/cogitor-iot/etc 2>/dev/null || true
+        rmdir /opt/cogitor-iot/bin 2>/dev/null || true
+        rmdir /opt/cogitor-iot 2>/dev/null || true
+        rmdir /var/opt/cogitor-iot/etc 2>/dev/null || true
+        if getent passwd "$USER" >/dev/null 2>&1; then
+            deluser --quiet --system "$USER" 2>/dev/null || true
+        fi
+        if getent group "$USER" >/dev/null 2>&1; then
+            delgroup --quiet --system "$USER" 2>/dev/null || true
+        fi
+        # stderr, not stdout: one line on stdout would abort the purge if dpkg
+        # ever runs this script under a debconf frontend.
+        echo "postrm: service state is kept in /var/opt/cogitor-iot/lib, the wizard" \
+            "configuration in /var/opt/cogitor-iot/etc and logs in" \
+            "/var/opt/cogitor-iot/log. Remove them only after a verified backup:" \
+            "  rm -rf /var/opt/cogitor-iot/lib /var/opt/cogitor-iot/etc /var/opt/cogitor-iot/log" >&2
+        ;;
+    upgrade | disappear | failed-upgrade | abort-install | abort-upgrade)
+        ;;
+    *)
+        echo "postrm called with unknown argument '$1'" >&2
+        exit 1
+        ;;
+esac

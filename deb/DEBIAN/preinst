@@ -1,28 +1,41 @@
 #!/bin/sh
 set -e
 
-# Create dedicated system user/group (idempotent)
-if ! getent group cogitor-iot >/dev/null 2>&1; then
-    addgroup --system cogitor-iot
-fi
-
-if ! getent passwd cogitor-iot >/dev/null 2>&1; then
-    adduser --system \
-            --group \
-            --home /opt/cogitor-iot \
-            --no-create-home \
-            --shell /usr/sbin/nologin \
-            cogitor-iot
-fi
-
-# Directory layout:
-#   /opt/cogitor-iot/{bin,etc,lib} — application (certs under etc/)
-#   /var/log/cogitor-iot           — logs
-mkdir -p /opt/cogitor-iot/etc/certs
-mkdir -p /opt/cogitor-iot/lib
-mkdir -p /var/log/cogitor-iot
-chown -R cogitor-iot:cogitor-iot /opt/cogitor-iot
-chown -R cogitor-iot:cogitor-iot /var/log/cogitor-iot
+# Layout before 3.0 kept state in /opt/cogitor-iot/lib, the wizard config and
+# certs in /opt/cogitor-iot/etc and logs in /var/log/cogitor-iot. The package
+# does not move operator state; the install is refused with a recipe instead.
+case "$1" in
+    install|upgrade)
+        legacy=
+        for dir in /opt/cogitor-iot/lib /opt/cogitor-iot/etc/certs /var/log/cogitor-iot; do
+            if [ -d "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
+                legacy=$dir
+            fi
+        done
+        if [ -z "$legacy" ] && [ -s /opt/cogitor-iot/etc/config.yml ]; then
+            legacy=/opt/cogitor-iot/etc/config.yml
+        fi
+        if [ -n "$legacy" ]; then
+            cat >&2 <<EOF
+preinst: this host still uses the pre-3.0 layout: $legacy holds
+preinst: configuration or service state that this package will not move.
+preinst: back it up, migrate it by hand, then install again:
+preinst:
+preinst:   sudo install -d -m 0700 /root/cogitor-iot-old-layout
+preinst:   sudo cp -a /opt/cogitor-iot /root/cogitor-iot-old-layout/
+preinst:   sudo dpkg --purge cogitor-iot
+preinst:   sudo apt install ./cogitor-iot_<version>_amd64.deb
+preinst:   sudo cp -a /root/cogitor-iot-old-layout/cogitor-iot/lib/. /var/opt/cogitor-iot/lib/
+preinst:   sudo cp -a /root/cogitor-iot-old-layout/cogitor-iot/etc/config.yml /var/opt/cogitor-iot/etc/
+preinst:   [ ! -d /root/cogitor-iot-old-layout/cogitor-iot/etc/certs ] || sudo cp -a /root/cogitor-iot-old-layout/cogitor-iot/etc/certs /var/opt/cogitor-iot/etc/
+preinst:   sudo perl -pi -e 's{/opt/cogitor-iot/lib}{/var/opt/cogitor-iot/lib}g; s{/opt/cogitor-iot/etc/certs}{/var/opt/cogitor-iot/etc/certs}g' /var/opt/cogitor-iot/etc/config.yml
+preinst:   sudo chown -R cogitor-iot:cogitor-iot /var/opt/cogitor-iot/lib /var/opt/cogitor-iot/etc
+preinst:   sudo systemctl restart cogitor-iot.service
+EOF
+            exit 1
+        fi
+        ;;
+esac
 
 # On upgrade stop the old service before files are replaced
 if [ "$1" = "upgrade" ] && [ -d /run/systemd/system ]; then

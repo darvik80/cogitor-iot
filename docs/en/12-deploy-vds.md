@@ -22,11 +22,11 @@ Internet
                                       └──────┬──────┘
                                             │
                                       SQLite WAL
-                                      /opt/cogitor-iot/data/
+                                      /var/opt/cogitor-iot/lib/
                                       (or PostgreSQL via DATABASE_DSN)
 ```
 
-Two installation options are described below: a manual layout under `/opt/cogitor-iot` (installed by `deploy/remote-deploy.sh`) and the [Debian package](#debian-package) (`make deb`) with its own layout.
+There is one installation layout: the [Debian package](#debian-package) (`make deb`). `deploy/remote-deploy.sh` and the steps below install into the same directories by hand, without dpkg bookkeeping. The package drops the pre-3.0 layout (`/opt/cogitor-iot/lib`, `/opt/cogitor-iot/etc/config.yml`, `/var/log/cogitor-iot`): `preinst` refuses to upgrade such a host and prints the migration recipe; [Debian package](#debian-package) lists the paths.
 
 ---
 
@@ -80,11 +80,17 @@ graph TB
 
 ### 1. User and directories
 
+The package creates these in `postinst` (a manual setup repeats the same steps). The service user has no home directory, and `/opt/cogitor-iot` stays root-owned — the service never writes there.
+
 ```bash
 # On the server
-sudo useradd -r -m -d /opt/cogitor-iot -s /usr/sbin/nologin cogitor-iot
-sudo mkdir -p /opt/cogitor-iot/{bin,data,etc}
-sudo chown -R cogitor-iot:cogitor-iot /opt/cogitor-iot
+sudo addgroup --system cogitor-iot
+sudo adduser --system --ingroup cogitor-iot --home /nonexistent --shell /usr/sbin/nologin --no-create-home cogitor-iot
+sudo install -d -m 0755 -o root -g root /opt/cogitor-iot /opt/cogitor-iot/bin /var/opt/cogitor-iot
+sudo install -d -m 0750 -o root -g cogitor-iot /opt/cogitor-iot/etc
+sudo install -d -m 0700 -o cogitor-iot -g cogitor-iot /var/opt/cogitor-iot/lib /var/opt/cogitor-iot/etc
+sudo install -d -m 2750 -o root -g cogitor-iot /var/opt/cogitor-iot/log
+sudo install -m 0640 -o cogitor-iot -g cogitor-iot /dev/null /var/opt/cogitor-iot/log/cogitor-iot.log
 ```
 
 ### 2. Systemd unit
@@ -101,20 +107,22 @@ Type=simple
 User=cogitor-iot
 Group=cogitor-iot
 WorkingDirectory=/opt/cogitor-iot
-EnvironmentFile=/opt/cogitor-iot/etc/.env
-ExecStart=/opt/cogitor-iot/bin/platform
+EnvironmentFile=-/opt/cogitor-iot/etc/.env
+ExecStart=/opt/cogitor-iot/bin/cogitor-iot
 Restart=on-failure
 RestartSec=5
-StandardOutput=journal
-StandardError=journal
+# File log under /var/opt/cogitor-iot/log, rotated via /etc/logrotate.d/cogitor-iot.
+StandardOutput=append:/var/opt/cogitor-iot/log/cogitor-iot.log
+StandardError=append:/var/opt/cogitor-iot/log/cogitor-iot.log
 SyslogIdentifier=cogitor-iot
 
 # Hardening
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=/opt/cogitor-iot/data
 ProtectHome=true
 PrivateTmp=true
+UMask=0027
+ReadWritePaths=/var/opt/cogitor-iot/lib /var/opt/cogitor-iot/etc /var/opt/cogitor-iot/log
 
 [Install]
 WantedBy=multi-user.target
@@ -141,7 +149,7 @@ MQTT_WS_PUBLIC_URL=wss://iot.cogitor.dev/mqtt
 
 # --- Database (SQLite default; or DATABASE_DRIVER=postgres + postgres:// DSN) ---
 DATABASE_DRIVER=sqlite
-DATABASE_DSN=/opt/cogitor-iot/data/platform.db
+DATABASE_DSN=/var/opt/cogitor-iot/lib/platform.db
 
 # --- Network ---
 HTTP_ADDR=:8080
@@ -153,8 +161,8 @@ TELEMETRY_RETENTION_DAYS=30
 LOG_LEVEL=info
 EOF
 
-sudo chown cogitor-iot:cogitor-iot /opt/cogitor-iot/etc/.env
-sudo chmod 600 /opt/cogitor-iot/etc/.env
+sudo chown root:cogitor-iot /opt/cogitor-iot/etc/.env
+sudo chmod 640 /opt/cogitor-iot/etc/.env
 ```
 
 ### 4. First start — setup wizard
@@ -162,8 +170,8 @@ sudo chmod 600 /opt/cogitor-iot/etc/.env
 There is no admin in env (`ADMIN_*` variables are ignored). On the first start the database is empty, so the platform serves the **setup wizard** on `:8080` (`/setup`, API `/api/v1/setup/*`) instead of the dashboard. It creates the admin user and the default account — see [Operations → setup wizard](11-operations.md#first-start-setup-wizard).
 
 - The setup endpoints are unauthenticated — open the wizard **before** enabling the public nginx site, e.g. via `ssh -L 8080:127.0.0.1:8080 user@HOST` and `http://localhost:8080/setup`.
-- In step 1 set the DSN to the same value as `DATABASE_DSN` in `.env` (`/opt/cogitor-iot/data/platform.db`); the wizard's default `/opt/cogitor-iot/lib/platform.db` is not writable under this unit's `ProtectSystem=strict`.
-- With this unit only `/opt/cogitor-iot/data` is writable, so the wizard cannot persist `config.yml` (a `failed to write config.yml` warning is expected); the values in `.env` remain the source of truth.
+- In step 1 the DSN default `/var/opt/cogitor-iot/lib/platform.db` is the same path that `DATABASE_DSN` in `.env` points at, and `/var/opt/cogitor-iot/lib` is writable under `ProtectSystem=strict`.
+- The wizard persists its result (including the MQTT cert directory) to `/var/opt/cogitor-iot/etc/config.yml`; `/var/opt/cogitor-iot/etc` is writable and survives upgrades.
 - Restart the service after the wizard completes so the setup routes are unmounted.
 
 ---
@@ -251,7 +259,7 @@ MQTT_WS_PUBLIC_URL=wss://iot.cogitor.dev/mqtt
 In `config.yml` (setup wizard step 7 writes the same): `platform.broker_host_public` and `mqtt.ws_public_url`. Restart the service after a change; device credentials, Settings, MQTT status and the external-plugin endpoint then show the new host. Devices already flashed with the old host need to be re-provisioned.
 
 - The DNS-only name exposes the server IP; that is unavoidable for raw MQTT (Cloudflare Spectrum aside).
-- For `mqtts://` the broker certificate must be issued for `iot-mqtt.cogitor.dev` (e.g. `sudo certbot certonly --nginx -d iot-mqtt.cogitor.dev` or a DNS challenge; the `iot` user must be able to read the key), not a Cloudflare Origin certificate, which devices do not trust. See [05-mqtt-tls.md](05-mqtt-tls.md).
+- For `mqtts://` the broker certificate must be issued for `iot-mqtt.cogitor.dev` (e.g. `sudo certbot certonly --nginx -d iot-mqtt.cogitor.dev` or a DNS challenge; the cert files under `/var/opt/cogitor-iot/etc/certs/mqtt/` must be readable by user `cogitor-iot`), not a Cloudflare Origin certificate, which devices do not trust. See [05-mqtt-tls.md](05-mqtt-tls.md).
 - Under SSL mode **Full (strict)** nginx still needs a valid certificate for `iot.cogitor.dev` (Let's Encrypt or a Cloudflare Origin certificate).
 
 ---
@@ -271,8 +279,8 @@ the deploy host. It does not build — it downloads the `.deb` that
 4. Wait until `systemctl is-active cogitor-iot` and `http://127.0.0.1:8080/healthz` both pass
 
 The binary path (`make build-linux` + `deploy/remote-deploy.sh`, described under
-[Manual deploy](#manual-deploy)) installs under the same `/opt/cogitor-iot`
-layout but without dpkg bookkeeping; pick one per host.
+[Manual deploy](#manual-deploy)) installs into the same directories but without
+dpkg bookkeeping; pick one per host.
 
 **Gitea secrets:**
 
@@ -288,11 +296,11 @@ layout but without dpkg bookkeeping; pick one per host.
 ```bash
 # Locally — build and upload
 make build-linux
-scp bin/platform darvik@HOST:/tmp/cogitor-iot.new
+scp bin/cogitor-iot darvik@HOST:/tmp/cogitor-iot.new
 
-# On server — install and restart
+# On server — install and restart (binary stays root-owned under /opt)
 ssh darvik@HOST '
-  sudo install -o cogitor-iot -g cogitor-iot -m 755 /tmp/cogitor-iot.new /opt/cogitor-iot/bin/platform
+  sudo install -o root -g root -m 755 /tmp/cogitor-iot.new /opt/cogitor-iot/bin/cogitor-iot
   sudo systemctl restart cogitor-iot
   sleep 2
   systemctl is-active --quiet cogitor-iot && echo "OK" || echo "FAILED"
@@ -308,6 +316,7 @@ ssh darvik@HOST '
 sudo systemctl status cogitor-iot
 
 # Logs
+sudo tail -f /var/opt/cogitor-iot/log/cogitor-iot.log
 sudo journalctl -u cogitor-iot -f
 
 # Health endpoints
@@ -331,29 +340,30 @@ A release tag (`vX.Y.Z`) builds and publishes the `.deb`; the host is updated on
 2. Installs it with `dpkg -i` (service restart ~2 seconds downtime)
 3. Verifies the unit is active and answering `/healthz`
 
-SQLite database and data in `/opt/cogitor-iot/data/` — not affected during updates. With PostgreSQL the data lives in the database server; back it up with `pg_dump` (see [Operations → Database](11-operations.md#database)).
+SQLite database and data live in `/var/opt/cogitor-iot/lib/` — not affected during updates. With PostgreSQL the data lives in the database server; back it up with `pg_dump` (see [Operations → Database](11-operations.md#database)).
 
 ---
 
 ## Debian package
 
-Alternative to the manual layout above: build a `.deb` with `make deb` (runs `deb/build.sh`, needs Linux or WSL with `dpkg-deb`, Node and Go). `ci.yml` builds the same package on every merge request and push, `release.yml` publishes it to the `cogitor-products` registry and attaches it to a Gitea Release on a `v*` tag, and `deploy.yml` installs a published version on the VPS.
+The supported installation: build a `.deb` with `make deb` (runs `deb/build.sh`, needs Linux or WSL with `dpkg-deb`, Node and Go). `ci.yml` builds the same package on every merge request and push, `release.yml` publishes it to the `cogitor-products` registry and attaches it to a Gitea Release on a `v*` tag, and `deploy.yml` installs a published version on the VPS.
 
 ```bash
 make deb                                   # → dist/cogitor-iot_<version>_amd64.deb (version from version.txt)
-sudo dpkg -i dist/cogitor-iot_<version>_amd64.deb
+sudo apt install ./dist/cogitor-iot_<version>_amd64.deb
 ```
 
 | Item | Location |
 |------|----------|
-| Binary | `/opt/cogitor-iot/bin/platform` |
-| System user / group | `cogitor-iot` (created by `preinst`, home `/opt/cogitor-iot`, no login shell) |
-| Config | `/opt/cogitor-iot/etc/config.yml` (placeholder on fresh install; written by the setup wizard), optional `/opt/cogitor-iot/etc/.env`, certs in `/opt/cogitor-iot/etc/certs/` |
-| Data | `/opt/cogitor-iot/lib` (default SQLite file `/opt/cogitor-iot/lib/platform.db`, firmware in `lib/firmware`) |
-| Logs | `/var/log/cogitor-iot/platform.log` (rotated by `/etc/logrotate.d/cogitor-iot`) |
+| Binary | `/opt/cogitor-iot/bin/cogitor-iot` (root-owned, immutable) |
+| System user / group | `cogitor-iot` (created by `postinst`, home `/nonexistent`, no login shell; removed on `purge`) |
+| Config | `/var/opt/cogitor-iot/etc/config.yml` (written by the setup wizard), certs in `/var/opt/cogitor-iot/etc/certs/`; shipped example `/opt/cogitor-iot/etc/config.yml.example`, optional operator `/opt/cogitor-iot/etc/.env` |
+| Data | `/var/opt/cogitor-iot/lib` (default SQLite file `/var/opt/cogitor-iot/lib/platform.db`, firmware in `lib/firmware`) |
+| Logs | `/var/opt/cogitor-iot/log/cogitor-iot.log` (rotated by `/etc/logrotate.d/cogitor-iot`) |
 | systemd unit | `/lib/systemd/system/cogitor-iot.service` (source: `deb/cogitor-iot.service`) |
+| tmpfiles | `/usr/lib/tmpfiles.d/cogitor-iot.conf` (recreates the state directories at boot) |
 
-The platform unit runs as `cogitor-iot` with `WorkingDirectory=/opt/cogitor-iot`, optional `EnvironmentFile=/opt/cogitor-iot/etc/.env` and `ProtectSystem=strict` with `ReadWritePaths=/opt/cogitor-iot/etc /opt/cogitor-iot/lib /var/log/cogitor-iot`. `postinst` enables and (re)starts the service and prints the wizard URL `http://<host>:8080`. Because `/opt/cogitor-iot/etc` is writable, the wizard persists its result to `/opt/cogitor-iot/etc/config.yml`; upgrades keep that file. The same setup-wizard security caveats apply — finish it before exposing port 8080.
+The unit runs as `cogitor-iot` with `WorkingDirectory=/opt/cogitor-iot`, optional `EnvironmentFile=/opt/cogitor-iot/etc/.env`, `ProtectSystem=strict`, `UMask=0027` and `ReadWritePaths=/var/opt/cogitor-iot/lib /var/opt/cogitor-iot/etc /var/opt/cogitor-iot/log`. `postinst` creates the identity and directories, enables and (re)starts the service and prints the wizard URL `http://<host>:8080`. The wizard persists its result to `/var/opt/cogitor-iot/etc/config.yml`; upgrades keep it. `purge` removes the package files, unit, tmpfiles fragment and user, but keeps `/var/opt/cogitor-iot/{lib,etc,log}` and prints the command to delete them. A host still on the pre-3.0 layout (`/opt/cogitor-iot/lib` or `/opt/cogitor-iot/etc/config.yml`) is refused by `preinst` with the migration steps. The same setup-wizard security caveats apply — finish it before exposing port 8080.
 
 ---
 

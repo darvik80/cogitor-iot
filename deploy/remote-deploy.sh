@@ -1,28 +1,38 @@
 #!/usr/bin/env bash
 # Remote deploy script — executed on the target VPS via SSH.
-# Self-contained layout under /opt/cogitor-iot/ with FHS-like subdirs.
+# Layout matches the .deb and the common service rule
+# (cogitor-net docs/playbooks/service-account.md):
+#   /opt/cogitor-iot/{bin,etc}       — root-owned, immutable
+#   /var/opt/cogitor-iot/{lib,etc}   — service state and wizard config/certs
+#   /var/opt/cogitor-iot/log         — file log
 set -euo pipefail
 
 SERVICE_NAME="__SERVICE_NAME__"
 UNIT="/etc/systemd/system/${SERVICE_NAME}.service"
 SERVICE_USER="cogitor-iot"
 
-# Self-contained deployment root
 DEPLOY_ROOT="/opt/cogitor-iot"
+STATE_ROOT="/var/opt/cogitor-iot"
+LOG_FILE="${STATE_ROOT}/log/cogitor-iot.log"
 
-# --- ensure service user exists ---
-if ! id "$SERVICE_USER" >/dev/null 2>&1; then
-  sudo useradd -r -s /usr/sbin/nologin -d "$DEPLOY_ROOT" "$SERVICE_USER"
+# --- ensure service user/group exist ---
+if ! getent group "$SERVICE_USER" >/dev/null 2>&1; then
+  sudo addgroup --system "$SERVICE_USER"
+fi
+if ! getent passwd "$SERVICE_USER" >/dev/null 2>&1; then
+  sudo adduser --system --ingroup "$SERVICE_USER" --home /nonexistent \
+    --shell /usr/sbin/nologin --no-create-home "$SERVICE_USER"
   echo "created user $SERVICE_USER"
 fi
 
 # --- ensure directories ---
-# /opt/cogitor-iot/{bin,etc,lib} — application (certs under etc/)
-# /var/log/cogitor-iot           — logs
-sudo mkdir -p "$DEPLOY_ROOT"/{bin,etc/certs,lib}
-sudo mkdir -p /var/log/cogitor-iot
-sudo chown -R "$SERVICE_USER:$SERVICE_USER" "$DEPLOY_ROOT"
-sudo chown -R "$SERVICE_USER:$SERVICE_USER" /var/log/cogitor-iot
+sudo install -d -m 0755 -o root -g root "$DEPLOY_ROOT" "$DEPLOY_ROOT/bin" "$STATE_ROOT"
+sudo install -d -m 0750 -o root -g "$SERVICE_USER" "$DEPLOY_ROOT/etc"
+sudo install -d -m 0700 -o "$SERVICE_USER" -g "$SERVICE_USER" "$STATE_ROOT/lib" "$STATE_ROOT/etc"
+sudo install -d -m 2750 -o root -g "$SERVICE_USER" "$STATE_ROOT/log"
+if [ ! -e "$LOG_FILE" ]; then
+  sudo install -m 0640 -o "$SERVICE_USER" -g "$SERVICE_USER" /dev/null "$LOG_FILE"
+fi
 
 # --- install systemd unit (idempotent) ---
 if [ ! -f "$UNIT" ] || ! cmp -s /tmp/cogitor-iot.service "$UNIT"; then
@@ -35,13 +45,13 @@ else
 fi
 rm -f /tmp/cogitor-iot.service
 
-# --- deploy binary ---
-sudo install -o "$SERVICE_USER" -g "$SERVICE_USER" -m 0755 /tmp/cogitor-iot.new "$DEPLOY_ROOT/bin/platform"
+# --- deploy binary (root-owned; the service never writes under /opt) ---
+sudo install -o root -g root -m 0755 /tmp/cogitor-iot.new "$DEPLOY_ROOT/bin/cogitor-iot"
 rm -f /tmp/cogitor-iot.new
 
 # --- ensure .env exists (create default if missing) ---
 # NOTE: JWT_SECRET, ADMIN_* are NOT set here — they are managed by the setup wizard
-# which writes them to config.yml. The .env only provides runtime defaults.
+# which writes /var/opt/cogitor-iot/etc/config.yml. The .env only provides runtime defaults.
 if [ ! -f "$DEPLOY_ROOT/etc/.env" ]; then
   echo "Creating minimal $DEPLOY_ROOT/etc/.env (setup wizard will configure the rest)..."
   sudo tee "$DEPLOY_ROOT/etc/.env" > /dev/null << 'ENVEOF'
@@ -49,7 +59,7 @@ if [ ! -f "$DEPLOY_ROOT/etc/.env" ]; then
 HTTP_ADDR=:8080
 MQTT_ADDR=:1883
 MQTT_WS_ADDR=:8083
-SQLITE_PATH=/opt/cogitor-iot/lib/platform.db
+SQLITE_PATH=/var/opt/cogitor-iot/lib/platform.db
 LOG_LEVEL=info
 ENVEOF
   sudo chown root:"$SERVICE_USER" "$DEPLOY_ROOT/etc/.env"

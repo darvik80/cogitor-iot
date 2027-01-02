@@ -20,7 +20,7 @@ docker build -t localhost/cogitor-iot:latest .
          │
          ├── node:26-bookworm     → npm ci && npm run build  (React SPA)
          ├── golang:1.27-bookworm → go build                 (Go-бинарник + встроенный SPA)
-         └── alpine:3.24          → /opt/cogitor-iot/bin/platform
+         └── alpine:3.24          → /opt/cogitor-iot/bin/cogitor-iot
                                     │
                               ┌─────┴──────┐
                               │  Контейнер │   пользователь "platform" (uid 1000)
@@ -31,8 +31,8 @@ docker build -t localhost/cogitor-iot:latest .
                               └─────┬──────┘
                                     │
                  <папка хоста>/
-                 ├── data/ → /opt/cogitor-iot/lib   SQLite platform.db + firmware/
-                 └── etc/  → /opt/cogitor-iot/etc   config.yml (мастер установки) + certs/
+                 ├── data/ → /var/opt/cogitor-iot/lib   SQLite platform.db + firmware/
+                 └── etc/  → /var/opt/cogitor-iot/etc   config.yml (мастер установки) + certs/
 ```
 
 Что зашито в образ (`Dockerfile`, `docker-entrypoint.sh`):
@@ -41,8 +41,8 @@ docker build -t localhost/cogitor-iot:latest .
 |---|---|
 | Порты контейнера | `8080` HTTP, `1883` MQTT, `8083` MQTT over WebSocket, `8883` MQTT over TLS (`EXPOSE`) |
 | Env слушателей | `HTTP_ADDR=:8080`, `MQTT_ADDR=:1883`, `MQTT_WS_ADDR=:8083`, `MQTT_TLS_ADDR=:8883` |
-| База | `SQLITE_PATH=/opt/cogitor-iot/lib/platform.db` (DSN по умолчанию; мастер установки подставляет тот же путь) |
-| Тома | `/opt/cogitor-iot/lib`, `/opt/cogitor-iot/etc` (`VOLUME`) |
+| База | `SQLITE_PATH=/var/opt/cogitor-iot/lib/platform.db` (DSN по умолчанию; мастер установки подставляет тот же путь) |
+| Тома | `/var/opt/cogitor-iot/lib`, `/var/opt/cogitor-iot/etc` (`VOLUME`) |
 | Здоровье | `HEALTHCHECK` → `GET /healthz` (отвечает и в режиме мастера установки) |
 | Entrypoint | от root: `chown` каталогов `lib/` и `etc/` на uid 1000, затем `su-exec platform`; при `--user` запускает команду как есть, права на тома — ваша забота |
 
@@ -70,8 +70,8 @@ mkdir -p /srv/cogitor-iot/data /srv/cogitor-iot/etc
 docker pull darvik80/cogitor-iot:latest
 docker run -d --name cogitor-iot --restart unless-stopped \
   -p 8080:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v /srv/cogitor-iot/data:/opt/cogitor-iot/lib \
-  -v /srv/cogitor-iot/etc:/opt/cogitor-iot/etc \
+  -v /srv/cogitor-iot/data:/var/opt/cogitor-iot/lib \
+  -v /srv/cogitor-iot/etc:/var/opt/cogitor-iot/etc \
   darvik80/cogitor-iot:latest
 ```
 
@@ -100,8 +100,8 @@ services:
       - path: ./platform.env
         required: false
     volumes:
-      - ./data:/opt/cogitor-iot/lib
-      - ./etc:/opt/cogitor-iot/etc
+      - ./data:/var/opt/cogitor-iot/lib
+      - ./etc:/var/opt/cogitor-iot/etc
 ```
 
 ```bash
@@ -115,7 +115,7 @@ docker compose up -d
 3. **Образ** → выберите его → **Запустить**:
    - имя контейнера `cogitor-iot`, включите **автоперезапуск**;
    - **Порты**: локальный `9083` → контейнер `8080`, `1883` → `1883`, `8083` → `8083`, `8883` → `8883` (TCP);
-   - **Тома**: `docker/cogitor-iot/data` → `/opt/cogitor-iot/lib`, `docker/cogitor-iot/etc` → `/opt/cogitor-iot/etc`;
+   - **Тома**: `docker/cogitor-iot/data` → `/var/opt/cogitor-iot/lib`, `docker/cogitor-iot/etc` → `/var/opt/cogitor-iot/etc`;
    - **Переменные среды**: `MQTT_PUBLIC_PORT`, `MQTT_WS_PUBLIC_PORT`, `MQTT_TLS_PUBLIC_PORT` = выбранные выше локальные порты (нужны, только если они отличаются от портов контейнера).
 4. Откройте `http://<nas-ip>:9083/setup`.
 
@@ -161,8 +161,8 @@ docker compose --profile nodered up -d # + Node-RED
 | `COGITOR_MQTT_PORT` | `1883` | Порт хоста → 1883, он же `MQTT_PUBLIC_PORT` |
 | `COGITOR_MQTT_WS_PORT` | `8083` | Порт хоста → 8083, он же `MQTT_WS_PUBLIC_PORT` |
 | `COGITOR_MQTT_TLS_PORT` | `8883` | Порт хоста → 8883, он же `MQTT_TLS_PUBLIC_PORT` |
-| `COGITOR_DATA_DIR` | `./cogitor/data` | Папка хоста → `/opt/cogitor-iot/lib` |
-| `COGITOR_ETC_DIR` | `./cogitor/etc` | Папка хоста → `/opt/cogitor-iot/etc` |
+| `COGITOR_DATA_DIR` | `./cogitor/data` | Папка хоста → `/var/opt/cogitor-iot/lib` |
+| `COGITOR_ETC_DIR` | `./cogitor/etc` | Папка хоста → `/var/opt/cogitor-iot/etc` |
 | `NODERED_PORT` | `1880` | Порт Node-RED на хосте (профиль `nodered`) |
 
 Изменения в `.env` применяются при следующем `docker compose up -d` (Compose пересоздаёт контейнер, если поменялись порты, тома или окружение).
@@ -177,8 +177,8 @@ docker compose --profile nodered up -d # + Node-RED
 docker build -t cogitor-iot .
 docker run -d --name cogitor-iot --restart unless-stopped \
   -p 8080:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v "$PWD/cogitor/data:/opt/cogitor-iot/lib" \
-  -v "$PWD/cogitor/etc:/opt/cogitor-iot/etc" \
+  -v "$PWD/cogitor/data:/var/opt/cogitor-iot/lib" \
+  -v "$PWD/cogitor/etc:/var/opt/cogitor-iot/etc" \
   cogitor-iot
 ```
 
@@ -190,8 +190,8 @@ docker run -d --name cogitor-iot --restart unless-stopped \
   -e MQTT_PUBLIC_PORT=11883 \
   -e PUBLIC_BASE_URL=http://192.168.1.22:9083 \
   -e BROKER_HOST_PUBLIC=192.168.1.22 \
-  -v /srv/cogitor/data:/opt/cogitor-iot/lib \
-  -v /srv/cogitor/etc:/opt/cogitor-iot/etc \
+  -v /srv/cogitor/data:/var/opt/cogitor-iot/lib \
+  -v /srv/cogitor/etc:/var/opt/cogitor-iot/etc \
   cogitor-iot
 ```
 
@@ -204,20 +204,20 @@ docker run -d --name cogitor-iot --restart unless-stopped \
 
 ## Конфигурация
 
-Приоритет: **OS env → `./config.yml` (= `/opt/cogitor-iot/config.yml`, не на томе) → `/opt/cogitor-iot/etc/config.yml`**. Полный список переменных — [11-operations.md](11-operations.md#конфигурация).
+Приоритет: **OS env → `./config.yml` (= `/opt/cogitor-iot/config.yml`, не на томе) → `/var/opt/cogitor-iot/etc/config.yml`**. Полный список переменных — [11-operations.md](11-operations.md#конфигурация).
 
 ### Первый запуск — мастер установки
 
 При пустой базе контейнер отдаёт **мастер установки** на HTTP-порту (`/setup`, API `/api/v1/setup/*`) — логина администратора по умолчанию нет, переменные `ADMIN_*` игнорируются. Подробнее: [Эксплуатация → мастер установки](11-operations.md).
 
-- На шаге 1 оставьте предложенный SQLite DSN (`/opt/cogitor-iot/lib/platform.db`) — он лежит на томе данных.
-- Мастер пишет `config.yml` в `/opt/cogitor-iot/etc/config.yml` (том etc) и продолжает запуск платформы; следующий старт контейнера прочитает его оттуда.
+- На шаге 1 оставьте предложенный SQLite DSN (`/var/opt/cogitor-iot/lib/platform.db`) — он лежит на томе данных.
+- Мастер пишет `config.yml` в `/var/opt/cogitor-iot/etc/config.yml` (том etc) и продолжает запуск платформы; следующий старт контейнера прочитает его оттуда.
 - На шаге 7 укажите публичный URL и хост брокера **со стороны хоста** (например, `http://192.168.1.22:9083`, `192.168.1.22`).
 - Эндпоинты мастера не требуют авторизации: проходите его из доверенной сети.
 
 ### MQTT TLS
 
-Положите файлы в `<папка etc на хосте>/certs/mqtt/` (или сгенерируйте мастером в `/opt/cogitor-iot/etc/certs/mqtt`) и задайте `MQTT_TLS_CERT` / `MQTT_TLS_KEY` (пути внутри контейнера: `/opt/cogitor-iot/etc/certs/mqtt/…`). См. [05-mqtt-tls.md](05-mqtt-tls.md).
+Положите файлы в `<папка etc на хосте>/certs/mqtt/` (или сгенерируйте мастером в `/var/opt/cogitor-iot/etc/certs/mqtt`) и задайте `MQTT_TLS_CERT` / `MQTT_TLS_KEY` (пути внутри контейнера: `/var/opt/cogitor-iot/etc/certs/mqtt/…`). См. [05-mqtt-tls.md](05-mqtt-tls.md).
 
 ---
 
@@ -227,7 +227,7 @@ docker run -d --name cogitor-iot --restart unless-stopped \
 
 1. Печатает итоговые настройки (удобно проверить, что переменные подхватились).
 2. Собирает `localhost/<контейнер>:latest` и `localhost/<контейнер>:<версия>` с `--pull`, `VERSION` (из `version.txt`), `COMMIT` (короткий SHA) и `BUILDPLATFORM`, равным архитектуре самого хоста — здесь стадии тулчейна не должны наследовать значение по умолчанию из Dockerfile.
-3. Пересоздаёт контейнер с `--restart unless-stopped`, публикует все пять портов и монтирует `<COGITOR_HOST_DIR>/data` → `/opt/cogitor-iot/lib`, `<COGITOR_HOST_DIR>/etc` → `/opt/cogitor-iot/etc`. Отсутствующие папки Docker создаёт сам.
+3. Пересоздаёт контейнер с `--restart unless-stopped`, публикует все пять портов и монтирует `<COGITOR_HOST_DIR>/data` → `/var/opt/cogitor-iot/lib`, `<COGITOR_HOST_DIR>/etc` → `/var/opt/cogitor-iot/etc`. Отсутствующие папки Docker создаёт сам.
 4. Ждёт, пока healthcheck контейнера станет `healthy` (до 2 мин, на `unhealthy` прекращает ждать сразу), перепроверяет через 30 с; иначе печатает последние 100 строк лога и падает.
 5. Удаляет «висячие» образы.
 
@@ -285,8 +285,8 @@ docker build -t localhost/cogitor-iot:latest .
 docker rm -f cogitor-iot || true
 docker run -d --name cogitor-iot --restart unless-stopped \
   -p 9083:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v /volume1/docker/cogitor-iot/data:/opt/cogitor-iot/lib \
-  -v /volume1/docker/cogitor-iot/etc:/opt/cogitor-iot/etc \
+  -v /volume1/docker/cogitor-iot/data:/var/opt/cogitor-iot/lib \
+  -v /volume1/docker/cogitor-iot/etc:/var/opt/cogitor-iot/etc \
   localhost/cogitor-iot:latest
 ```
 
@@ -313,7 +313,7 @@ docker ps --filter name=cogitor-iot          # в STATUS видно (healthy)
 docker logs -f cogitor-iot
 curl -fsS http://localhost:<HTTP-порт>/healthz
 curl -fsS http://localhost:<HTTP-порт>/readyz     # 503, пока не поднят MQTT; "setup" в режиме мастера
-docker exec cogitor-iot ls -l /opt/cogitor-iot/lib /opt/cogitor-iot/etc
+docker exec cogitor-iot ls -l /var/opt/cogitor-iot/lib /var/opt/cogitor-iot/etc
 ```
 
 ---

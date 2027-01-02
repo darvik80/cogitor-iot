@@ -1,0 +1,8 @@
+# Directories under /var/opt/cogitor-iot are recreated at boot: lib holds the
+# database, firmware and avatars; etc holds config.yml and certs written by the
+# setup wizard; log is group-writable so the service can append its log file.
+d /var/opt/cogitor-iot 0755 root root -
+d /var/opt/cogitor-iot/lib 0700 cogitor-iot cogitor-iot -
+d /var/opt/cogitor-iot/etc 0700 cogitor-iot cogitor-iot -
+d /var/opt/cogitor-iot/log 2750 root cogitor-iot -
+f /var/opt/cogitor-iot/log/cogitor-iot.log 0640 cogitor-iot cogitor-iot -

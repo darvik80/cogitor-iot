@@ -88,7 +88,7 @@ cd cogitor-iot
 make build
 
 # Run
-./bin/platform.exe
+./bin/cogitor-iot.exe
 ```
 
 Or step by step:
@@ -98,10 +98,10 @@ Or step by step:
 make web
 
 # Build Go binary
-go build -o bin/platform.exe ./cmd/cogitor-iot
+go build -o bin/cogitor-iot.exe ./cmd/cogitor-iot
 
 # Run
-./bin/platform.exe
+./bin/cogitor-iot.exe
 ```
 
 ### 2. Run with Docker
@@ -110,17 +110,17 @@ go build -o bin/platform.exe ./cmd/cogitor-iot
 # Docker Hub (no checkout needed), then open http://<host>:8080/setup
 docker run -d --name cogitor-iot --restart unless-stopped \
   -p 8080:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v /srv/cogitor-iot/data:/opt/cogitor-iot/lib -v /srv/cogitor-iot/etc:/opt/cogitor-iot/etc \
+  -v /srv/cogitor-iot/data:/var/opt/cogitor-iot/lib -v /srv/cogitor-iot/etc:/var/opt/cogitor-iot/etc \
   darvik80/cogitor-iot:latest
 
 # Compose: Docker Hub image; ports and host folders come from .env (see docs/en/13-deploy-docker.md)
 cp .env.example .env && docker compose up -d     # add --build to build this checkout
 # + Node-RED: docker compose --profile nodered up -d
 
-# Or plain docker run: -p HOST:CONTAINER, data → /opt/cogitor-iot/lib, config → /opt/cogitor-iot/etc
+# Or plain docker run: -p HOST:CONTAINER, data → /var/opt/cogitor-iot/lib, config → /var/opt/cogitor-iot/etc
 docker build -t cogitor-iot .
 docker run -d --name cogitor-iot -p 8080:8080 -p 1883:1883 -p 8083:8083 -p 8883:8883 \
-  -v "$PWD/iot/data:/opt/cogitor-iot/lib" -v "$PWD/iot/etc:/opt/cogitor-iot/etc" cogitor-iot
+  -v "$PWD/iot/data:/var/opt/cogitor-iot/lib" -v "$PWD/iot/etc:/var/opt/cogitor-iot/etc" cogitor-iot
 ```
 
 ### 3. First Start — Setup Wizard
@@ -513,7 +513,7 @@ PUBLIC_BASE_URL=http://192.168.1.22:8080
 
 ## Configuration Reference
 
-Configuration priority (first non-empty wins): **OS env → `./config.yml` → `/opt/cogitor-iot/etc/config.yml`**. The setup wizard writes `config.yml` (secrets included — keep it `chmod 600`). The binary does **not** read `.env` files; `.env` is only used by Docker Compose / systemd `EnvironmentFile`.
+Configuration priority (first non-empty wins): **OS env → `./config.yml` → `/var/opt/cogitor-iot/etc/config.yml`**. The setup wizard writes `config.yml` (secrets included — keep it `chmod 600`). The binary does **not** read `.env` files; `.env` is only used by Docker Compose / systemd `EnvironmentFile`.
 
 ### Key Variables
 
@@ -528,11 +528,11 @@ Configuration priority (first non-empty wins): **OS env → `./config.yml` → `
 | `MQTT_TLS_CA` | | Path to the CA cert devices trust (served at `/api/v1/mqtt/ca.pem`); does not enable mTLS |
 | `MQTT_TLS_CLIENT_AUTH` | `none` | `none` (token only), `request` (verify a client cert if presented) or `require` (mutual TLS, needs `MQTT_TLS_CA`) |
 | `MQTT_PUBLIC_PORT` / `MQTT_WS_PUBLIC_PORT` / `MQTT_TLS_PUBLIC_PORT` | listen port | Port announced to devices when the host maps a different one (Docker `-p 11883:1883`) |
-| `SQLITE_PATH` | `/opt/cogitor-iot/lib/platform.db` | SQLite database file (legacy, use DATABASE_DSN) |
+| `SQLITE_PATH` | `/var/opt/cogitor-iot/lib/platform.db` | SQLite database file (legacy, use DATABASE_DSN) |
 | `DATABASE_DRIVER` | `sqlite` | Database driver: `sqlite` or `postgres` |
 | `DATABASE_DSN` | (auto) | Database DSN (e.g. `postgres://user:pass@host/db?sslmode=disable`) |
 | `DB_MAX_OPEN_CONNS` | (auto) | Open database connections. Defaults: SQLite 4, PostgreSQL 8. SQLite keeps one writer — writes are serialized, reads run in parallel |
-| `DATA_DIR` | (auto) | Data directory — firmware and avatars live here. Defaults to the DB file dir for SQLite, `/opt/cogitor-iot/lib` for a server driver, never the working directory |
+| `DATA_DIR` | (auto) | Data directory — firmware and avatars live here. Defaults to the DB file dir for SQLite, `/var/opt/cogitor-iot/lib` for a server driver, never the working directory |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Public URL for OTA downloads, email links, OAuth. **Must be device-reachable** |
 | `PLATFORM_NAME` | `Cogitor-IoT` | Platform display name |
 | `TIMEZONE` | `UTC` | IANA timezone for schedules and quiet hours |
@@ -580,7 +580,7 @@ MQTT_WS_ADDR=:8083
 BROKER_HOST_PUBLIC=192.168.1.22
 TIMEZONE=Asia/Bangkok
 DATABASE_DRIVER=sqlite
-DATABASE_DSN=/opt/cogitor-iot/lib/platform.db
+DATABASE_DSN=/var/opt/cogitor-iot/lib/platform.db
 JWT_SECRET=<openssl rand -hex 32>
 REGISTER_ENABLED=false
 ```
@@ -593,7 +593,7 @@ If `DATABASE_DSN` is empty and no `config.yml` exists, the platform starts the s
 
 ### Docker
 
-The platform image is built from the root `Dockerfile` (see [Run with Docker](#2-run-with-docker)). Image volumes: `/opt/cogitor-iot/lib` (SQLite `platform.db` + firmware) and `/opt/cogitor-iot/etc` (`config.yml` from the setup wizard + certs); container ports `8080 1883 8083 8883`.
+The platform image is built from the root `Dockerfile` (see [Run with Docker](#2-run-with-docker)). Image volumes: `/var/opt/cogitor-iot/lib` (SQLite `platform.db` + firmware) and `/var/opt/cogitor-iot/etc` (`config.yml` from the setup wizard + certs); container ports `8080 1883 8083 8883`.
 
 `docker-compose.yml` in the repository root runs the platform (image `darvik80/cogitor-iot:latest` or a local build, host ports and folders from `.env`, optional settings from `platform.env`) and, with `--profile nodered`, Node-RED on `:1880`:
 
@@ -608,7 +608,7 @@ Details, Gitea CI deploy and migration from the old `/data` layout — [docs/en/
 
 ```bash
 make build          # builds web UI + Go binary
-./bin/platform.exe  # run
+./bin/cogitor-iot.exe  # run
 ```
 
 ### Cogitor VPS (`iot.cogitor.dev`)

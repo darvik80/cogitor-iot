@@ -3,7 +3,7 @@ Version: 0.0.0
 Section: net
 Priority: optional
 Architecture: amd64
-Depends: systemd
+Depends: systemd, adduser
 Maintainer: Cogitor-IoT <admin@cogitor.local>
 Homepage: https://cogitor.dev
 Description: Cogitor-IoT

@@ -32,16 +32,21 @@ COPY --from=web /src/internal/webui/dist ./internal/webui/dist
 # undefined, and guessing amd64 there would drop an amd64 binary into an arm64
 # image. The host's own architecture is the only safe answer when it is missing.
 RUN test -f internal/webui/dist/index.html \
- && CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH:-$(dpkg --print-architecture)} go build -ldflags="-s -w -X main.Version=${VERSION} -X main.Commit=${COMMIT}" -o /out/platform ./cmd/cogitor-iot
+ && CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH:-$(dpkg --print-architecture)} go build -ldflags="-s -w -X main.Version=${VERSION} -X main.Commit=${COMMIT}" -o /out/cogitor-iot ./cmd/cogitor-iot
 
 FROM alpine:3.24
 # /bin/sh is busybox ash: no brace expansion, list directories explicitly.
+# Same identity and layout as the .deb: fixed uid/gid, no home directory,
+# root-owned /opt/cogitor-iot and service-owned state under /var/opt/cogitor-iot.
 RUN apk add --no-cache ca-certificates tzdata su-exec \
-  && adduser -D -u 1000 cogitor-iot \
-  && mkdir -p /opt/cogitor-iot/bin /opt/cogitor-iot/etc/certs /opt/cogitor-iot/lib \
-  && chown -R cogitor-iot:cogitor-iot /opt/cogitor-iot/etc /opt/cogitor-iot/lib
+  && addgroup -S -g 1000 cogitor-iot \
+  && adduser -S -D -H -u 1000 -G cogitor-iot -h /nonexistent -s /sbin/nologin cogitor-iot \
+  && install -d -m 0755 -o root -g root /opt/cogitor-iot/bin /var/opt/cogitor-iot \
+  && install -d -m 0700 -o cogitor-iot -g cogitor-iot /var/opt/cogitor-iot/lib /var/opt/cogitor-iot/etc \
+  && install -d -m 2750 -o root -g cogitor-iot /var/opt/cogitor-iot/log
+ENV PATH=/opt/cogitor-iot/bin:$PATH
 WORKDIR /opt/cogitor-iot
-COPY --from=build /out/platform /opt/cogitor-iot/bin/platform
+COPY --from=build /out/cogitor-iot /opt/cogitor-iot/bin/cogitor-iot
 COPY docker-entrypoint.sh /docker-entrypoint.sh
 # Strip CR in case the build context comes from a Windows checkout (core.autocrlf).
 RUN sed -i 's/\r$//' /docker-entrypoint.sh && chmod +x /docker-entrypoint.sh
@@ -53,14 +58,14 @@ ENV HTTP_ADDR=:8080 \
     MQTT_ADDR=:1883 \
     MQTT_WS_ADDR=:8083 \
     MQTT_TLS_ADDR=:8883 \
-    SQLITE_PATH=/opt/cogitor-iot/lib/platform.db
+    SQLITE_PATH=/var/opt/cogitor-iot/lib/platform.db
 EXPOSE 8080 9102 1883 8083 8883
 
 # lib: SQLite database + firmware; etc: config.yml written by the setup wizard + certs.
-VOLUME ["/opt/cogitor-iot/lib", "/opt/cogitor-iot/etc"]
+VOLUME ["/var/opt/cogitor-iot/lib", "/var/opt/cogitor-iot/etc"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget -qO- "http://127.0.0.1:${HTTP_ADDR##*:}/healthz" >/dev/null || exit 1
 
 ENTRYPOINT ["/docker-entrypoint.sh"]
-CMD ["/opt/cogitor-iot/bin/platform"]
+CMD ["/opt/cogitor-iot/bin/cogitor-iot"]

@@ -1,63 +1,106 @@
 #!/bin/sh
 set -e
 
-# Fix ownership after package extraction.
-# preinst creates dirs + chowns, but dpkg extract overwrites with root:root
-# (--root-owner-group). Re-chown here so the service user can write.
-chown -R cogitor-iot:cogitor-iot /opt/cogitor-iot
-chown -R cogitor-iot:cogitor-iot /var/log/cogitor-iot
+USER=cogitor-iot
+BIN=/opt/cogitor-iot/bin/cogitor-iot
+LOG=/var/opt/cogitor-iot/log/cogitor-iot.log
 
-# Create config.yml placeholder ONLY on fresh install (not on upgrade).
-# On upgrade the existing config.yml written by the Setup wizard must survive.
-if [ ! -f /opt/cogitor-iot/etc/config.yml ]; then
-    cat > /opt/cogitor-iot/etc/config.yml <<'CONF'
-# Cogitor-IoT — configuration file
-# Leave empty to run the web setup wizard on first boot.
-# The wizard is available at http://<host>:8080 after the service starts.
-CONF
-    chmod 0644 /opt/cogitor-iot/etc/config.yml
-    chown cogitor-iot:cogitor-iot /opt/cogitor-iot/etc/config.yml
-fi
+fail() {
+    echo "postinst: $*" >&2
+    exit 1
+}
 
-# Reload systemd units
+ensure_identities() {
+    if ! getent group "$USER" >/dev/null 2>&1; then
+        addgroup --system "$USER"
+    fi
+    if ! getent passwd "$USER" >/dev/null 2>&1; then
+        adduser --system --ingroup "$USER" --home /nonexistent \
+            --shell /usr/sbin/nologin --no-create-home "$USER"
+    fi
+}
+
+ensure_directories() {
+    # The service runs from /opt, so a noexec or read-only /opt would surface as
+    # a systemd timeout instead of a reason. Refuse loudly at configure time.
+    if command -v findmnt >/dev/null 2>&1; then
+        mount_opts=$(findmnt -no OPTIONS -T /opt 2>/dev/null || true)
+        case ",$mount_opts," in
+            *,noexec,* | *,ro,*)
+                fail "/opt is mounted as $mount_opts; cogitor-iot runs from" \
+                    "/opt/cogitor-iot/bin and needs exec there"
+                ;;
+        esac
+    fi
+    # /opt/cogitor-iot/etc is root:cogitor-iot 0750 so the service can read the
+    # optional operator .env there; the rest of /opt is root:root 0755.
+    install -d -m 0750 -o root -g "$USER" /opt/cogitor-iot/etc
+    install -d -m 0755 -o root -g root /var/opt/cogitor-iot
+    # State (database, firmware, avatars) and the wizard-written config.yml and
+    # certs belong to the service and are closed to everybody else.
+    install -d -m 0700 -o "$USER" -g "$USER" /var/opt/cogitor-iot/lib
+    install -d -m 0700 -o "$USER" -g "$USER" /var/opt/cogitor-iot/etc
+    # setgid: files the service creates inherit the group instead of a stray one.
+    install -d -m 2750 -o root -g "$USER" /var/opt/cogitor-iot/log
+    if command -v systemd-tmpfiles >/dev/null 2>&1; then
+        systemd-tmpfiles --create /usr/lib/tmpfiles.d/cogitor-iot.conf || true
+    fi
+    # systemd opens StandardOutput=append: as root before dropping privileges;
+    # pre-creating the file keeps it owned by the service user.
+    [ -e "$LOG" ] || install -m 0640 -o "$USER" -g "$USER" /dev/null "$LOG"
+    chown "$USER:$USER" "$LOG"
+    chmod 0640 "$LOG"
+}
+
+[ -x "$BIN" ] || fail "$BIN is missing; the package did not install correctly"
+
+ensure_identities
+ensure_directories
+
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload
 fi
 
-# Enable and start (or restart on upgrade)
-if [ -d /run/systemd/system ]; then
-    if [ "$1" = "configure" ] || [ "$1" = "abort-remove" ] || [ "$1" = "abort-deconfigure" ]; then
+if [ "$1" = "configure" ] || [ "$1" = "abort-remove" ] || [ "$1" = "abort-deconfigure" ]; then
+    if [ -d /run/systemd/system ]; then
         systemctl enable cogitor-iot.service
-        systemctl restart cogitor-iot.service
+        # A failed start is an environment problem, not an install failure; the
+        # package stays configured and the operator sees the reason in status.
+        if ! systemctl restart cogitor-iot.service; then
+            echo "postinst: warning - cogitor-iot.service did not start;" \
+                "check 'systemctl status cogitor-iot'" >&2
+        fi
     fi
 fi
 
-# Print setup instructions
 HOSTNAME=$(hostname -I 2>/dev/null | awk '{print $1}')
 HOSTNAME=${HOSTNAME:-localhost}
 
-cat <<EOF
+cat >&2 <<EOF
 
 ==========================================================
   Cogitor-IoT — installed successfully
 ==========================================================
 
-  Setup wizard :  http://${HOSTNAME}:8080
+  Setup wizard :  http://${HOSTNAME}:8080/setup
   MQTT broker  :  mqtt://${HOSTNAME}:1883
   MQTT over WS :  ws://${HOSTNAME}:8083/
 
-  Open the setup wizard in your browser to complete
-  the initial configuration (database, admin account,
+  Open the setup wizard in your browser on a fresh database to
+  complete the initial configuration (database, admin account,
   SMTP, MQTT TLS, etc.).
 
   Layout:
-    Application : /opt/cogitor-iot/{bin,etc,lib,certs}
-    Logs        : /var/log/cogitor-iot/platform.log
+    Application : /opt/cogitor-iot/bin/cogitor-iot
+                  /opt/cogitor-iot/etc/config.yml.example
+    Config      : /var/opt/cogitor-iot/etc/config.yml (written by the wizard)
+    State       : /var/opt/cogitor-iot/lib (database, firmware, avatars)
+    Logs        : /var/opt/cogitor-iot/log/cogitor-iot.log (plus journald)
 
   Service management:
     sudo systemctl status  cogitor-iot
     sudo systemctl restart cogitor-iot
-    tail -f /var/log/cogitor-iot/platform.log
+    journalctl -u cogitor-iot -f
 
 ==========================================================
 EOF
