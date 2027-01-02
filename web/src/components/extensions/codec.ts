@@ -84,7 +84,7 @@ export function splitInstallChunks(bytes: Uint8Array): InstallChunk[] {
 
 // Two firmware families report extensions differently. STM32 (hello-stm32f4) sends
 // apps as name -> state string and has no transport block. embed-framework
-// (ESP32) sends apps as name -> { kind, state, ram, version } and reports
+// (ESP32) sends apps as name -> { kind, role, state, ram, version, canStart, canStop } and reports
 // transport { active, available } (embed spec §3, §4.6).
 export type ExtensionProtocol = 'stm32' | 'embed';
 
@@ -112,9 +112,29 @@ export type ReportedAppRow = {
   name: string;
   state: string;
   kind?: string;
+  role?: string;
   version?: string;
   ram?: number;
+  canStart: boolean;
+  canStop: boolean;
 };
+
+/**
+ * Which lifecycle verbs the firmware really answers. An absent flag is false: console and
+ * firmware ship together, so an image that does not declare start/stop loses the button instead
+ * of offering one that the device would reject with 500.
+ */
+export function readLifecycleCaps(raw: { canStart?: unknown; canStop?: unknown }): {
+  canStart: boolean;
+  canStop: boolean;
+} {
+  return { canStart: raw.canStart === true, canStop: raw.canStop === true };
+}
+
+/** The extension that carries the session itself, guarded by role rather than by its name. */
+export function isCoreExtension(role: string | undefined): boolean {
+  return role === 'core';
+}
 
 /** Map legacy embed aliases onto the shared wire vocabulary. */
 export function normalizeExtensionState(state: string): string {
@@ -132,11 +152,14 @@ export function normalizeReportedApps(raw: unknown): ReportedAppRow[] {
         name,
         state: normalizeExtensionState(typeof o.state === 'string' ? o.state : 'unknown'),
         kind: typeof o.kind === 'string' ? o.kind : undefined,
+        role: typeof o.role === 'string' ? o.role : undefined,
         version: typeof o.version === 'string' ? o.version : undefined,
         ram: typeof o.ram === 'number' ? o.ram : undefined,
+        ...readLifecycleCaps(o),
       };
     }
-    return { name, state: normalizeExtensionState(String(value)) };
+    // The name -> state string shape predates the capability flags, so it declares none.
+    return { name, state: normalizeExtensionState(String(value)), canStart: false, canStop: false };
   });
 }
 

@@ -18,8 +18,10 @@ import {
   EMBED_CONFIG_MAX_BYTES,
   findSourceEditorPanel,
   initialExtensionConfig,
+  isCoreExtension,
   normalizeExtensionState,
   normalizeReportedApps,
+  readLifecycleCaps,
   STM32_CONFIG_MAX_BYTES,
   stm32ConfigSupported,
   transportState,
@@ -30,6 +32,8 @@ import {
 // (stm32 vs embed) only changes which RPC shape carries config/autostart; optional chrome
 // (transport switch) appears when the device reports those capabilities. Builtin extensions
 // stay in the image — no Create/Destroy/Update; Remove is for external only.
+// Start/Stop/Restart are per card and come from the device's own canStart/canStop flags: a card
+// without a verb shows no button for it, because the firmware would only answer an error.
 
 type ExtensionListItem = {
   name: string;
@@ -37,7 +41,10 @@ type ExtensionListItem = {
   ram: number;
   refs: number;
   kind?: string;
+  role?: string;
   version?: string;
+  canStart?: boolean;
+  canStop?: boolean;
 };
 
 type ExtensionManifest = {
@@ -104,7 +111,10 @@ type Row = {
   ram: number | null;
   refs: number | null;
   kind?: string;
+  role?: string;
   version?: string;
+  canStart: boolean;
+  canStop: boolean;
 };
 type SubView = 'list' | 'console';
 
@@ -169,9 +179,21 @@ export function DeviceExtensions({
         ram: a.ram,
         refs: a.refs,
         kind: a.kind,
+        role: a.role,
         version: a.version,
+        ...readLifecycleCaps(a),
       }))
-    : reportedRows.map((r) => ({ name: r.name, state: r.state, ram: r.ram ?? null, refs: null, kind: r.kind, version: r.version }));
+    : reportedRows.map((r) => ({
+        name: r.name,
+        state: r.state,
+        ram: r.ram ?? null,
+        refs: null,
+        kind: r.kind,
+        role: r.role,
+        version: r.version,
+        canStart: r.canStart,
+        canStop: r.canStop,
+      }));
 
   const running = rows.filter((r) => r.state === 'running');
   const ramTotal = running.reduce((sum, r) => sum + (r.ram ?? 0), 0);
@@ -220,10 +242,11 @@ export function DeviceExtensions({
     }
   };
 
-  // Stop/restart guards are capability-based, not firmware-family-based.
+  // Stop/restart guards are capability-based, not firmware-family-based. These reasons only apply
+  // to a card that can stop: one without the verb shows no button at all (see renderActions).
   const stopBlock = (r: Row): string => {
     if (activeTransport && r.name === activeTransport) return t('extensions.stopBlockedTransport');
-    if (r.name === 'iot') return t('extensions.stopBlockedIot');
+    if (isCoreExtension(r.role)) return t('extensions.stopBlockedIot');
     if ((r.refs ?? 0) > 0) return t('extensions.stopBlockedRefs', { n: r.refs ?? 0 });
     return '';
   };
@@ -239,8 +262,7 @@ export function DeviceExtensions({
     const locked = !actionsEnabled || !!busy || !!installTarget;
     const isRunning = r.state === 'running';
     const stopReason = stopBlock(r);
-    const stopDisabled = locked || !isRunning || !!stopReason;
-    const restartDisabled = locked || !isRunning || !!stopReason;
+    const stopDisabled = locked || !!stopReason;
     const isBuiltin = r.kind === 'builtin';
     const isTransport = !!activeTransport && (r.name === activeTransport || transport.available.includes(r.name));
     const btn = (cls: string, disabled: boolean, onClick: () => void, label: string, key: string) => (
@@ -262,13 +284,17 @@ export function DeviceExtensions({
     }
 
     if (!isRunning) {
-      if (r.name !== 'iot' && !isBuiltin) {
+      if (!isCoreExtension(r.role) && !isBuiltin) {
         buttons.push(btn('btn-outline-secondary', locked, () => setInstallTarget({ name: r.name, state: r.state }), t('extensions.update'), 'update'));
       }
-      buttons.push(btn('btn-outline-success', locked, () => void runAction(r.name, 'start'), busy === `${r.name}:start` ? '…' : t('extensions.start'), 'start'));
+      if (r.canStart) {
+        buttons.push(btn('btn-outline-success', locked, () => void runAction(r.name, 'start'), busy === `${r.name}:start` ? '…' : t('extensions.start'), 'start'));
+      }
       return buttons;
     }
 
+    // A running card whose firmware has no stop verb cannot be taken down, so say so by omission.
+    if (!r.canStop) return buttons;
     buttons.push(
       <span key="stop" className="d-inline-block" title={stopReason || undefined}>
         <button type="button" className="btn btn-sm btn-outline-danger" disabled={stopDisabled} onClick={() => void runAction(r.name, 'stop')}>
@@ -276,14 +302,16 @@ export function DeviceExtensions({
         </button>
       </span>,
     );
-    // restart = stop + start on the device, so the same stop guards apply
-    buttons.push(
-      <span key="restart" className="d-inline-block" title={stopReason || undefined}>
-        <button type="button" className="btn btn-sm btn-outline-primary" disabled={restartDisabled} onClick={() => void runAction(r.name, 'restart')}>
-          {busy === `${r.name}:restart` ? '…' : t('extensions.restart')}
-        </button>
-      </span>,
-    );
+    // restart = stop + start on the device, so it needs both verbs and the same stop guards
+    if (r.canStart) {
+      buttons.push(
+        <span key="restart" className="d-inline-block" title={stopReason || undefined}>
+          <button type="button" className="btn btn-sm btn-outline-primary" disabled={stopDisabled} onClick={() => void runAction(r.name, 'restart')}>
+            {busy === `${r.name}:restart` ? '…' : t('extensions.restart')}
+          </button>
+        </span>,
+      );
+    }
     return buttons;
   };
 

@@ -17,7 +17,9 @@ import {
   configFits,
   extensionPropertiesToFormFields,
   initialExtensionConfig,
+  isCoreExtension,
   findSourceEditorPanel,
+  readLifecycleCaps,
   SOURCE_MAX_PUT_BYTES,
   EMBED_CONFIG_MAX_BYTES,
   STM32_CONFIG_MAX_BYTES,
@@ -106,16 +108,38 @@ test('normalizeExtensionState maps legacy embed aliases', () => {
 
 test('normalizeReportedApps reads both string and object shapes', () => {
   const embed = normalizeReportedApps({
-    coap: { kind: 'builtin', state: 'enabled', ram: 10468, version: '1.0.0' },
+    coap: { kind: 'builtin', role: 'core', state: 'enabled', ram: 10468, version: '1.0.0', canStart: true, canStop: false },
     thermo: { kind: 'script', state: 'disabled', ram: 0, version: '0.3.1' },
   });
-  assert.deepEqual(embed[0], { name: 'coap', state: 'running', kind: 'builtin', version: '1.0.0', ram: 10468 });
-  assert.equal(embed[1].state, 'stopped');
-  assert.equal(embed[1].kind, 'script');
+  assert.deepEqual(embed[0], {
+    name: 'coap', state: 'running', kind: 'builtin', role: 'core', version: '1.0.0',
+    ram: 10468, canStart: true, canStop: false,
+  });
+  // A card that declares nothing declares no verbs either, so the console hides its buttons.
+  assert.deepEqual(embed[1], {
+    name: 'thermo', state: 'stopped', kind: 'script', role: undefined, version: '0.3.1',
+    ram: 0, canStart: false, canStop: false,
+  });
   const stm32 = normalizeReportedApps({ http: 'running', site: 'stopped' });
-  assert.deepEqual(stm32.map((r) => [r.name, r.state]), [['http', 'running'], ['site', 'stopped']]);
+  assert.deepEqual(stm32.map((r) => [r.name, r.state, r.canStart, r.canStop]), [
+    ['http', 'running', false, false],
+    ['site', 'stopped', false, false],
+  ]);
   assert.deepEqual(normalizeReportedApps(null), []);
   assert.deepEqual(normalizeReportedApps(['x']), []);
+});
+
+test('readLifecycleCaps reads only a literal true as a verb the device answers', () => {
+  assert.deepEqual(readLifecycleCaps({}), { canStart: false, canStop: false });
+  assert.deepEqual(readLifecycleCaps({ canStart: false, canStop: false }), { canStart: false, canStop: false });
+  assert.deepEqual(readLifecycleCaps({ canStart: true }), { canStart: true, canStop: false });
+  assert.deepEqual(readLifecycleCaps({ canStart: 'true', canStop: 1 }), { canStart: false, canStop: false });
+});
+
+test('isCoreExtension guards the session card by role, not by its name', () => {
+  assert.equal(isCoreExtension('core'), true);
+  assert.equal(isCoreExtension('normal'), false);
+  assert.equal(isCoreExtension(undefined), false);
 });
 
 test('transportState exposes active transport and filters available list', () => {
