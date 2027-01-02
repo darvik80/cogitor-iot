@@ -322,6 +322,8 @@ var tablesWithoutID = map[string]bool{
 	"schema_migrations":          true,
 	"oauth_states":               true,
 	"external_plugins":           true, // id is TEXT (plugin name), not auto-increment
+	"device_tags":                true, // composite PRIMARY KEY (device_id, tag)
+	"device_group_members":       true, // composite PRIMARY KEY (group_id, device_id)
 }
 
 // isTableWithoutID checks if the INSERT query targets a table without an 'id' column.

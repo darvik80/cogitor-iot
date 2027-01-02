@@ -152,6 +152,108 @@ func TestHasReturning(t *testing.T) {
 	}
 }
 
+func TestIsTableWithoutID(t *testing.T) {
+	tests := []struct {
+		query    string
+		expected bool
+	}{
+		{"INSERT INTO devices(name) VALUES ('x')", false},
+		{"INSERT INTO device_tags(device_id, account_id, tag) VALUES (?,?,?)", true},
+		{"INSERT OR IGNORE INTO device_tags(device_id, tag) VALUES (?,?)", true},
+		{"insert into device_group_members(group_id, device_id) values (?,?)", true},
+		{"INSERT INTO device_attributes_desired VALUES (1)", true},
+		// A prefix of a listed table name must not match: device_tags_members has an id.
+		{"INSERT INTO devices_tags(id) VALUES (1)", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			if got := isTableWithoutID(tt.query); got != tt.expected {
+				t.Errorf("isTableWithoutID(%q) = %v, want %v", tt.query, got, tt.expected)
+			}
+		})
+	}
+}
+
+// TestTablesWithoutIDMatchesSchema keeps tablesWithoutID honest about the schema.
+// execInsertReturning appends "RETURNING id" to every PostgreSQL INSERT that is not
+// listed here, so a junction table added later fails with
+// `ERROR: column "id" does not exist (SQLSTATE 42703)` at runtime — the exact break
+// device_tags caused. This walks the embedded migrations instead of a hand-kept list.
+func TestTablesWithoutIDMatchesSchema(t *testing.T) {
+	entries, err := migrationFS.ReadDir("migrations")
+	if err != nil {
+		t.Fatalf("read embedded migrations: %v", err)
+	}
+
+	autoID := map[string]bool{}
+	created := map[string]bool{}
+	for _, e := range entries {
+		src, err := migrationFS.ReadFile("migrations/" + e.Name())
+		if err != nil {
+			t.Fatalf("read %s: %v", e.Name(), err)
+		}
+		inBody := ""
+		for _, line := range strings.Split(string(src), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if inBody == "" {
+				if name, ok := createTableName(trimmed); ok {
+					created[name] = true
+					inBody = name
+				}
+				continue
+			}
+			if strings.HasPrefix(trimmed, ")") {
+				inBody = ""
+				continue
+			}
+			col, rest, found := strings.Cut(trimmed, " ")
+			if !found || !strings.EqualFold(col, "id") {
+				continue
+			}
+			upper := strings.ToUpper(rest)
+			// A generated/serial id is the only kind Postgres can return unprompted.
+			if strings.Contains(upper, "SERIAL") || strings.Contains(upper, "GENERATED") ||
+				strings.Contains(upper, "AUTOINCREMENT") {
+				autoID[inBody] = true
+			}
+		}
+	}
+
+	if len(created) == 0 {
+		t.Fatal("no CREATE TABLE found - the parser stopped matching the migration style")
+	}
+	for table := range created {
+		if autoID[table] {
+			if tablesWithoutID[table] {
+				t.Errorf("%s has an auto-generated id column but is listed in tablesWithoutID", table)
+			}
+			continue
+		}
+		if !tablesWithoutID[table] {
+			t.Errorf("%s has no auto-generated id column: add it to tablesWithoutID, otherwise "+
+				"INSERT INTO %s fails on Postgres with `column \"id\" does not exist`", table, table)
+		}
+	}
+}
+
+// createTableName returns the lowercased table name from a CREATE TABLE header line.
+func createTableName(line string) (string, bool) {
+	upper := strings.ToUpper(line)
+	if !strings.HasPrefix(upper, "CREATE TABLE") {
+		return "", false
+	}
+	rest := strings.TrimSpace(line[len("CREATE TABLE"):])
+	rest = strings.TrimPrefix(strings.ToUpper(rest), "IF NOT EXISTS")
+	rest = strings.TrimSpace(rest)
+	name, _, _ := strings.Cut(rest, "(")
+	name = strings.Trim(strings.TrimSpace(name), "`\"")
+	if name == "" {
+		return "", false
+	}
+	return strings.ToLower(name), true
+}
+
 func TestAdaptSQL_SQLite(t *testing.T) {
 	// SQLite must not transform SQL (directive parsing only re-joins lines)
 	input := "INSERT OR IGNORE INTO t VALUES (1); PRAGMA foreign_keys = ON;"
